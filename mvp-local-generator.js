@@ -13,15 +13,18 @@ const name=(product.marca?.nombre||'').trim();
 return name?name.replace(/[\s®]+$/u,'')+'®':'';
 }
 function automaticProductTitle(product){
-const family=String(product.familia?.nombre||'Producto').trim();
+const catalogFamily=String(product.familia?.nombre||'Producto').trim();
+const diskFamily=/\bDiscos\s+(?:Internos|Externos)\b/i;
+const family=catalogFamily.replace(/\bSmartphone\b/gi,'Celular').replace(diskFamily,'Unidad');
 const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const normalizedFamily=normalize(family),name=normalize(product.nombre);
 let pattern;
-if(/\b(?:notebooks?|desktops?)\b/.test(normalizedFamily))pattern=/\b(ideapad|gamer)\b/g;
+if(diskFamily.test(catalogFamily)&&!/\b(?:ssd|hdd)\b/.test(normalizedFamily))pattern=/\b(ssd|hdd)\b/g;
+else if(/\b(?:notebooks?|desktops?)\b/.test(normalizedFamily))pattern=/\b(ideapad|gamer)\b/g;
 else if(/\bparlantes?\b/.test(normalizedFamily))pattern=/\b(portatil)\b/g;
 else if(/\bmonitor(?:es)?\b/.test(normalizedFamily))pattern=/\b(gamer|curvo)\b/g;
 const match=pattern?pattern.exec(name):null;
-const labels={ideapad:'IdeaPad',gamer:'Gamer',portatil:'Portátil',curvo:'Curvo'};
+const labels={ideapad:'IdeaPad',gamer:'Gamer',portatil:'Portátil',curvo:'Curvo',ssd:'SSD',hdd:'HDD'};
 const qualifier=match&&!new RegExp('\\b'+match[1]+'\\b').test(normalizedFamily)?labels[match[1]]:'';
 return [family,qualifier,registeredBrand(product)].filter(Boolean).join(' ');
 }
@@ -31,6 +34,41 @@ const title=brand?String(product.bannerTitle||'').replace(new RegExp('\\s*'+esca
 return title||product.familia?.nombre||'Producto';
 }
 const editorProductIds=[null,null,null];
+const settingsProductIds=[null,null,null];
+const cutoutFields=['removeWhite','removeInterior','tolerance'];
+const placementFields=['zoom','offsetX','offsetY',...['mobile','story','fhd','mini','horizontal','horizontal3840'].flatMap(format=>[format+'Zoom',format+'X',format+'Y'])];
+function placementId(field,control){return field.startsWith('offset')?'offset'+control+field.slice(-1):field+control}
+const imageSettingsKey='pcf-banners:individual-image-settings';
+let batchSettings=null,batchPrices=null;
+function readImageSettings(){
+try{return JSON.parse(localStorage.getItem(imageSettingsKey))||{}}catch{return {}}
+}
+function saveProductSetting(index,field,value){
+const id=editorProductIds[index];
+if(id===null)return;
+if(window.bannerEmbedded){batchSettings?.save(index,id,field,value);return}
+try{localStorage.setItem(imageSettingsKey,JSON.stringify({...readImageSettings(),[field]:value}))}catch{}
+}
+function restoreImageSettings(index,id){
+if(window.bannerEmbedded||settingsProductIds[index]===id)return;
+settingsProductIds[index]=id;
+applyImageSettings(index,readImageSettings());
+}
+function applyImageSettings(index,settings){
+const control=controlNames[index];
+for(const field of placementFields){
+const slider=$(placementId(field,control)),number=$(slider.id+'Number'),value=settings[field];
+slider.value=Number.isInteger(value)?value:slider.defaultValue;
+number.value=slider.value;
+}
+for(const field of cutoutFields){
+const input=$(field+control),value=settings[field];
+if(input.type==='checkbox')input.checked=typeof value==='boolean'?value:input.defaultChecked;
+else input.value=Number.isInteger(value)&&value>=Number(input.min)&&value<=Number(input.max)?value:input.defaultValue;
+}
+const image=settings.image;
+$('image'+control).value=Number.isInteger(image)&&image>=0&&image<=10?image:0;
+}
 const backgroundFields={1:'background1',2:'background',3:'background3'};
 const formatFields={desk:'formatDesk',mobile:'formatMobile',story:'formatStory',fhd:'formatFhd',mini:'formatMini',horizontal:'formatHorizontal',horizontal3840:'formatHorizontal3840'};
 function selectedFormats(){return Object.fromEntries(Object.entries(formatFields).map(([key,id])=>[key,$(id).checked]))}
@@ -119,7 +157,7 @@ $(formats.desk?'deskControlsHost':'sharedControlsHost').append($('imageControls'
 for(const slot of slots){$('controls'+slot.index).hidden=false;$('controls'+slot.index).querySelector('.zoom-options').hidden=!formats.desk;for(const key of ['mobile','story','fhd','mini','horizontal','horizontal3840'])$(key+'Controls'+slot.index).hidden=!formats[key]}
 }
 function invalidate(){hideProductControls();lastScene=null;setDownloads(false);$('mobilePreviews').replaceChildren();$('mobileHint').hidden=true;$('storyPreviews').replaceChildren();$('storyHint').hidden=true;$('fhdPreviews').replaceChildren();$('miniPreviews').replaceChildren();$('horizontalPreviews').replaceChildren();$('horizontal3840Previews').replaceChildren()}
-function updateVersion(){const slots=selectedSlots(),count=slots.length;for(let i=0;i<3;i++){$('controls'+i).hidden=true;if(editorProductIds[i]!==$(slotIds[i]).value.trim()){editorProductIds[i]=null;$('image'+controlNames[i]).value='0';$('image'+controlNames[i]).disabled=true;$('customImage'+controlNames[i]).value='';$('customImage'+controlNames[i]).disabled=true;for(const field of ['title','name','price','reference']){const input=$(field+controlNames[i]);input.value='';input.disabled=true} $('discount'+controlNames[i]).textContent='Se completa al generar con el ID.';}}$('version').textContent=count?'Versión automática: '+count+' producto'+(count===1?'':'s')+'. Se usa el orden de los campos completados.':'Ingresa al menos un ID para elegir una versión.';invalidate();}
+function updateVersion(){const slots=selectedSlots(),count=slots.length;for(let i=0;i<3;i++){$('controls'+i).hidden=true;if(editorProductIds[i]!==$(slotIds[i]).value.trim()){editorProductIds[i]=null;if(window.bannerEmbedded||settingsProductIds[i]!==$(slotIds[i]).value.trim())$('image'+controlNames[i]).value='0';$('image'+controlNames[i]).disabled=true;$('customImage'+controlNames[i]).value='';$('customImage'+controlNames[i]).disabled=true;for(const field of ['title','name','price','reference']){const input=$(field+controlNames[i]);input.value='';input.disabled=true} $('discount'+controlNames[i]).textContent='Se completa al generar con el ID.';}restoreImageSettings(i,$(slotIds[i]).value.trim());}$('version').textContent=count?'Versión automática: '+count+' producto'+(count===1?'':'s')+'. Se usa el orden de los campos completados.':'Ingresa al menos un ID para elegir una versión.';invalidate();}
 
 function catalogEndpoint(){return '/api/products'}
 async function loadFonts(){await Promise.all(['400','500','700'].map(weight=>document.fonts.load(weight+' 20px Ubuntu')));if(!['400','500','700'].every(weight=>document.fonts.check(weight+' 20px Ubuntu')))throw new Error('No se pudo cargar Ubuntu. Revisa la conexión a Google Fonts y vuelve a generar el banner.')}
@@ -185,6 +223,22 @@ function drawPricePlate(context,type,x,y,width,height,discounted){
 if(type==='horizontal')context.drawImage(pricePlates[0],0,133.94,400,92.3,x,y,width,height);
 else context.drawImage(pricePlates[discounted?1:2],21.44,180.04,357.12,138,x,y,width,height*138/88.8);
 }
+function drawVerticalDiscount(context,discount,plateX,plateWidth,y,size){
+if(!Number.isFinite(discount)||discount<=0)return;
+// The left edge of DCTO slopes inward. Use its center at text height.
+const scale=plateWidth/357.12;
+const centerX=plateX+(302-21.44)*scale;
+const maxWidth=96*scale;
+const text='-'+Math.round(discount)+'%';
+context.save();
+context.font='700 '+size+'px Ubuntu';
+const width=context.measureText(text).width;
+if(width>maxWidth)context.font='700 '+size*maxWidth/width+'px Ubuntu';
+context.fillStyle=textColor('discount','#104d32');
+context.textAlign='center';
+context.fillText(text,centerX,y);
+context.restore();
+}
 function brandText(context,text,x,y){
 const font=context.font,size=Number(font.match(/([\d.]+)px/)?.[1]||16);let width=0;
 for(const part of String(text).split(/(®)/)){
@@ -209,21 +263,39 @@ for(;size>=10;size--){ctx.font='400 '+size+'px Ubuntu';lines=[];let line='';for(
 ctx.fillStyle=textColor('name','#414749');ctx.font='400 '+Math.max(10,size)+'px Ubuntu';const textOffset=lines.length===1?17:0;lines.forEach((line,index)=>ctx.fillText(line,x+20,priceY-26+textOffset+index*17));return textOffset;
 }
 function product(p,img,x,priceY,zoom=100,offsetX=0,offsetY=0){const imageBottom=priceY-55;const imageTop=105;const imageHeight=imageBottom-imageTop;const baseScale=Math.min(285/img.width,imageHeight/img.height);const scale=baseScale*zoom/100;const originalCenter=imageTop+imageHeight/2;const imageY=Math.min(originalCenter-img.height*scale/2,imageBottom-img.height*scale);ctx.drawImage(img,x+155-img.width*scale/2+offsetX,imageY+offsetY,img.width*scale,img.height*scale);const title=p.bannerTitle??automaticProductTitle(p);const textOffset=drawProductName(p.nombre,x,priceY);fitText(title,x+20,priceY-47+textOffset,300,22,16,textColor('title','#414749'));
+}
+function drawDeskProductPrice(p,x,priceY){
 drawPricePlate(ctx,'horizontal',x,priceY,308,71,p.precio.descuento>0);drawOfferPrice(ctx,p.precio.efectivo,x+9,priceY+46,162,36,24);if(Number.isFinite(p.precio.referencia))fitText('Referencial: '+money(p.precio.referencia),x+13,priceY+65,175,12,10,textColor('price','#fff'),'400');const discount=p.precio.descuento;if(Number.isFinite(discount)&&discount>0)fitText('-'+Math.round(discount)+'%',x+197,priceY+53,101,48,28,textColor('discount','#104d32'));}
 function singleProduct(p,img,zoom,offsetX,offsetY){
 const scale=Math.min(390/img.width,270/img.height)*zoom/100;
-ctx.drawImage(img,1300-img.width*scale/2+offsetX,250-img.height*scale/2+offsetY,img.width*scale,img.height*scale);
-fitText(registeredBrand(p),790,180,305,32,20,textColor('title','#414749'));
-fitText(titleWithoutBrand(p),790,221,305,28,18,textColor('title','#414749'));
-fitText(p.nombre,790,249,305,20,12,textColor('name','#414749'),'400');
 drawPricePlate(ctx,'vertical',790,261,275,68,p.precio.descuento>0);
 drawOfferPrice(ctx,p.precio.efectivo,800,315,255,50,28,.55);
 if(Number.isFinite(p.precio.referencia))fitText('Referencial: '+money(p.precio.referencia),790,355,164,15,10,textColor('price','#414749'),'400');
 
-if(Number.isFinite(p.precio.descuento)&&p.precio.descuento>0)fitText('-'+Math.round(p.precio.descuento)+'%',983,353,70,32,22,textColor('discount','#104d32'));
+drawVerticalDiscount(ctx,p.precio.descuento,790,275,353,32);
+ctx.drawImage(img,1300-img.width*scale/2+offsetX,250-img.height*scale/2+offsetY,img.width*scale,img.height*scale);
+fitText(registeredBrand(p),790,180,305,32,20,textColor('title','#414749'));
+fitText(titleWithoutBrand(p),790,221,305,28,18,textColor('title','#414749'));
+fitText(p.nombre,790,249,305,20,12,textColor('name','#414749'),'400');
 }
 function calculatedDiscount(price,reference){return reference>0&&reference>price?Math.max(0,Math.min(100,Math.round((reference-price)/reference*100))):0}
-function populateEditors(products,slots){products.forEach((p,i)=>{const index=slots[i].index,control=controlNames[index];if(editorProductIds[index]!==slots[i].id){$('title'+control).value=automaticProductTitle(p);$('name'+control).value=p.nombre||'';$('price'+control).value=p.precio.efectivo;$('reference'+control).value=Number.isFinite(p.precio.referencia)?p.precio.referencia:p.precio.efectivo;editorProductIds[index]=slots[i].id}for(const field of ['title','name','price','reference'])$(field+control).disabled=false;$('image'+control).disabled=false;$('customImage'+control).disabled=false})}
+function applyProductText(index,product,prices,settings={}){
+const control=controlNames[index];
+$('title'+control).value=typeof settings.title==='string'?settings.title:automaticProductTitle(product);
+$('name'+control).value=typeof settings.name==='string'?settings.name:product.nombre||'';
+$('price'+control).value=settings.price??prices?.efectivo??product.precio.efectivo;
+$('reference'+control).value=settings.reference??prices?.referencia??(Number.isFinite(product.precio.referencia)?product.precio.referencia:product.precio.efectivo);
+}
+function populateEditors(products,slots){
+products.forEach((product,i)=>{
+const {index,id}=slots[i],control=controlNames[index];
+if(editorProductIds[index]!==id){
+applyProductText(index,product,batchPrices?.[i],batchSettings?.read(index,id));
+editorProductIds[index]=id;
+}
+for(const field of ['title','name','price','reference','image','customImage'])$(field+control).disabled=false;
+});
+}
 function editedProduct(p,index){const control=controlNames[index];const prices=['price','reference'].map(field=>{const input=$(field+control),value=Number(input.value);if(String(input.value).trim()===''||!Number.isSafeInteger(value)||value<0)throw new Error('Producto '+(index+1)+': ingresa precios enteros mayores o iguales a cero.');return value});const [price,reference]=prices,discount=calculatedDiscount(price,reference);$('discount'+control).textContent=discount?'Descuento calculado: '+discount+' %':'Sin descuento (el referencial debe ser mayor al precio).';return {...p,bannerTitle:$('title'+control).value,nombre:$('name'+control).value,precio:{...p.precio,efectivo:price,referencia:reference,descuento:discount}}}
 function imageOptions(index){const name=controlNames[index];return {removeWhite:$('removeWhite'+name).checked,tolerance:Number($('tolerance'+name).value),removeInterior:$('removeInterior'+name).checked}}
 function syncCutoutControls(){for(let index=0;index<3;index++){const name=controlNames[index],disabled=busy||editorProductIds[index]===null,custom=$('image'+name).value==='11';$('removeWhite'+name).disabled=disabled||custom;$('removeInterior'+name).disabled=disabled||custom||!$('removeWhite'+name).checked;$('tolerance'+name).disabled=disabled||custom||!$('removeWhite'+name).checked}}
@@ -304,9 +376,6 @@ const c=output.getContext('2d');c.drawImage(scene.mobileBg,0,0,556,416);
 const control=controlNames[scene.slots[i].index],img=scene.renderedImages[i];
 const zoom=Number($('mobileZoom'+control).value)/100,x=Number($('mobileX'+control).value),y=Number($('mobileY'+control).value);
 const scale=Math.min(245/img.width,163/img.height)*zoom;
-c.drawImage(img,398-img.width*scale/2+x,264-img.height*scale/2+y,img.width*scale,img.height*scale);
-mobileText(c,p.bannerTitle,65,230,205,17,12,textColor('title','#414749'));
-mobileText(c,p.nombre,65,246,205,13,11,textColor('name','#414749'),'400');
 if(horizontalPricePlate){
 drawPricePlate(c,'horizontal',49,253,239,55,p.precio.descuento>0);
 drawOfferPrice(c,p.precio.efectivo,54,291,130,30,16);
@@ -315,13 +384,12 @@ if(p.precio.descuento>0)mobileText(c,'-'+p.precio.descuento+'%',197,294,87,37,18
 }else{
 drawPricePlate(c,'vertical',52,258,210,52,p.precio.descuento>0);
 drawOfferPrice(c,p.precio.efectivo,59,298,196,40,22,.55);
-// Only draw the discount badge for a positive discount.
-if(p.precio.descuento>0){
-
-mobileText(c,'-'+p.precio.descuento+'%',191,329,51,24,17,textColor('discount','#104d32'));
-}
+drawVerticalDiscount(c,p.precio.descuento,52,210,329,24);
 if(p.precio.referencia>p.precio.efectivo){c.font='700 15px Ubuntu';c.fillStyle=textColor('price','#414749');const value=money(p.precio.referencia);const width=c.measureText(value).width;c.fillText(value,84,326);c.strokeStyle=textColor('price','#414749');c.lineWidth=1;c.beginPath();c.moveTo(83,321);c.lineTo(85+width,321);c.stroke()}
 }
+c.drawImage(img,398-img.width*scale/2+x,264-img.height*scale/2+y,img.width*scale,img.height*scale);
+mobileText(c,p.bannerTitle,65,230,205,17,12,textColor('title','#414749'));
+mobileText(c,p.nombre,65,246,205,13,11,textColor('name','#414749'),'400');
 if(!existing){
 const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Descargar mobile '+(i+1)+' PNG';button.disabled=true;button.addEventListener('click',()=>downloadCanvas(output,'banner-mobile-'+(i+1)+'-'+p.id+'.png'));
 card.append(label,output,$('mobileControls'+scene.slots[i].index),button);
@@ -339,14 +407,14 @@ const output=existing?card.querySelector('canvas'):document.createElement('canva
 const c=output.getContext('2d');c.drawImage(scene.storyBg,0,0,1080,1920);
 const img=scene.renderedImages[i],zoom=Number($('storyZoom'+control).value)/100,x=Number($('storyX'+control).value),y=Number($('storyY'+control).value);
 const scale=Math.min(670/img.width,520/img.height)*zoom;
-c.drawImage(img,540-img.width*scale/2+x,1020-img.height*scale/2+y,img.width*scale,img.height*scale);
-mobileText(c,p.bannerTitle,218,1370,680,52,30,textColor('title','#414749'));
-mobileText(c,p.nombre,218,1420,680,38,22,textColor('name','#414749'),'400');
 const discounted=p.precio.descuento>0;
 drawPricePlate(c,'horizontal',168,1446,745,172,discounted);
 drawOfferPrice(c,p.precio.efectivo,186,1560,390,90,42);
 if(p.precio.referencia>p.precio.efectivo)mobileText(c,'Referencial: '+money(p.precio.referencia),211,1600,390,30,20,textColor('price','#fff'),'400');
 if(discounted)mobileText(c,'-'+p.precio.descuento+'%',645,1570,260,112,60,textColor('discount','#104d32'));
+c.drawImage(img,540-img.width*scale/2+x,1020-img.height*scale/2+y,img.width*scale,img.height*scale);
+mobileText(c,p.bannerTitle,218,1370,680,52,30,textColor('title','#414749'));
+mobileText(c,p.nombre,218,1420,680,38,22,textColor('name','#414749'),'400');
 if(!existing){const button=document.createElement('button');button.type='button';button.className='secondary';button.disabled=true;button.addEventListener('click',()=>downloadCanvas(output,'banner-storie-'+(i+1)+'-'+p.id+'.png'));card.append(label,output,$('storyControls'+index),button)}
 else{const controls=$('storyControls'+index);if(controls.parentNode!==card)card.insertBefore(controls,card.querySelector('button'))}
 return card;
@@ -362,17 +430,17 @@ const output=existing?card.querySelector('canvas'):document.createElement('canva
 const c=output.getContext('2d');c.drawImage(scene.fhdBg,0,0,1920,1080);
 const img=scene.renderedImages[i],zoom=Number($('fhdZoom'+control).value)/100,x=Number($('fhdX'+control).value),y=Number($('fhdY'+control).value);
 const scale=Math.min(740/img.width,490/img.height)*zoom;
-c.drawImage(img,1395-img.width*scale/2+x,720-img.height*scale/2+y,img.width*scale,img.height*scale);
-mobileText(c,registeredBrand(p),180,540,600,72,40,textColor('title','#414749'));
-mobileText(c,titleWithoutBrand(p),176,630,640,64,36,textColor('title','#414749'));
-mobileText(c,p.nombre,176,690,640,46,26,textColor('name','#414749'),'400');
 drawPricePlate(c,'vertical',174,722,602,150,p.precio.descuento>0);
 drawOfferPrice(c,p.precio.efectivo,194,840,558,120,60,.55);
 if(p.precio.referencia>p.precio.efectivo){
 const value=money(p.precio.referencia);c.font='700 46px Ubuntu';const width=Math.min(c.measureText(value).width,280);
 mobileText(c,value,260,918,280,46,26,textColor('price','#414749'));c.strokeStyle=textColor('price','#414749');c.lineWidth=3;c.beginPath();c.moveTo(250,901);c.lineTo(270+width,901);c.stroke();
 }
-if(p.precio.descuento>0){mobileText(c,'-'+p.precio.descuento+'%',584,925,160,70,40,textColor('discount','#104d32'))}
+drawVerticalDiscount(c,p.precio.descuento,174,602,925,70);
+c.drawImage(img,1395-img.width*scale/2+x,720-img.height*scale/2+y,img.width*scale,img.height*scale);
+mobileText(c,registeredBrand(p),180,540,600,72,40,textColor('title','#414749'));
+mobileText(c,titleWithoutBrand(p),176,630,640,64,36,textColor('title','#414749'));
+mobileText(c,p.nombre,176,690,640,46,26,textColor('name','#414749'),'400');
 if(!existing){const button=document.createElement('button');button.type='button';button.className='secondary';button.disabled=true;button.addEventListener('click',()=>downloadCanvas(output,'pantalla-fhd-'+(i+1)+'-'+p.id+'.png'));card.append(label,output,$('fhdControls'+index),button)}
 else{const controls=$('fhdControls'+index);if(controls.parentNode!==card)card.insertBefore(controls,card.querySelector('button'))}
 return card;
@@ -388,9 +456,6 @@ const output=existing?card.querySelector('canvas'):document.createElement('canva
 const c=output.getContext('2d');c.drawImage(scene.miniBg,0,0,800,1280);
 const img=scene.renderedImages[i],zoom=Number($('miniZoom'+control).value)/100,x=Number($('miniX'+control).value),y=Number($('miniY'+control).value);
 const scale=Math.min(530/img.width,380/img.height)*zoom;
-c.drawImage(img,400-img.width*scale/2+x,710-img.height*scale/2+y,img.width*scale,img.height*scale);
-mobileText(c,p.bannerTitle,150,975,530,40,24,textColor('title','#414749'));
-mobileText(c,p.nombre,150,1013,530,30,18,textColor('name','#414749'),'400');
 // Cover the template price and badge before drawing the edited values.
 c.fillStyle='#414749';c.beginPath();c.roundRect(110,1021,581,144,28);c.fill();
 const discounted=p.precio.descuento>0;
@@ -398,6 +463,9 @@ if(discounted){c.save();c.beginPath();c.roundRect(110,1021,581,144,28);c.clip();
 drawOfferPrice(c,p.precio.efectivo,125,1122,discounted?315:545,72,36);
 if(p.precio.referencia>p.precio.efectivo)mobileText(c,'Referencial: '+money(p.precio.referencia),143,1153,310,24,16,textColor('price','#fff'),'400');
 if(discounted)mobileText(c,'-'+p.precio.descuento+'%',484,1130,202,86,44,textColor('discount','#104d32'));
+c.drawImage(img,400-img.width*scale/2+x,710-img.height*scale/2+y,img.width*scale,img.height*scale);
+mobileText(c,p.bannerTitle,150,975,530,40,24,textColor('title','#414749'));
+mobileText(c,p.nombre,150,1013,530,30,18,textColor('name','#414749'),'400');
 if(!existing){const button=document.createElement('button');button.type='button';button.className='secondary';button.disabled=true;button.addEventListener('click',()=>downloadCanvas(output,'banner-mini-totem-'+(i+1)+'-'+p.id+'.png'));card.append(label,output,$('miniControls'+index),button)}
 else{const controls=$('miniControls'+index);if(controls.parentNode!==card)card.insertBefore(controls,card.querySelector('button'))}
 return card;
@@ -413,14 +481,14 @@ const output=existing?card.querySelector('canvas'):document.createElement('canva
 const c=output.getContext('2d');c.drawImage(scene.horizontalBg,0,0,5760,1080);
 const img=scene.renderedImages[i],zoom=Number($('horizontalZoom'+control).value)/100,x=Number($('horizontalX'+control).value),y=Number($('horizontalY'+control).value);
 const scale=Math.min(910/img.width,560/img.height)*zoom;
-c.drawImage(img,4640-img.width*scale/2+x,525-img.height*scale/2+y,img.width*scale,img.height*scale);
-mobileText(c,p.bannerTitle,2430,390,1030,72,42,textColor('title','#414749'));
-mobileText(c,p.nombre,2430,458,1030,54,32,textColor('name','#414749'),'400');
 const discounted=p.precio.descuento>0;
 drawPricePlate(c,'horizontal',2355,490,1050,244,discounted);
 drawOfferPrice(c,p.precio.efectivo,2382,656,535,126,64);
 if(p.precio.referencia>p.precio.efectivo)mobileText(c,'Referencial: '+money(p.precio.referencia),2415,714,550,42,28,textColor('price','#fff'),'400');
 if(discounted)mobileText(c,'-'+p.precio.descuento+'%',3030,669,365,164,84,textColor('discount','#104d32'));
+c.drawImage(img,4640-img.width*scale/2+x,525-img.height*scale/2+y,img.width*scale,img.height*scale);
+mobileText(c,p.bannerTitle,2430,390,1030,72,42,textColor('title','#414749'));
+mobileText(c,p.nombre,2430,458,1030,54,32,textColor('name','#414749'),'400');
 if(!existing){const button=document.createElement('button');button.type='button';button.className='secondary';button.disabled=true;button.addEventListener('click',()=>downloadCanvas(output,'pantalla-horizontal-'+(i+1)+'-'+p.id+'.png'));card.append(label,output,$('horizontalControls'+index),button)}
 else{const controls=$('horizontalControls'+index);if(controls.parentNode!==card)card.insertBefore(controls,card.querySelector('button'))}
 return card;
@@ -436,14 +504,14 @@ const output=existing?card.querySelector('canvas'):document.createElement('canva
 const c=output.getContext('2d');c.drawImage(scene.horizontal3840Bg,0,0,3840,1080);
 const img=scene.renderedImages[i],zoom=Number($('horizontal3840Zoom'+control).value)/100,x=Number($('horizontal3840X'+control).value),y=Number($('horizontal3840Y'+control).value);
 const scale=Math.min(750/img.width,470/img.height)*zoom;
+drawPricePlate(c,'vertical',2075,535,620,155,p.precio.descuento>0);
+drawOfferPrice(c,p.precio.efectivo,2098,660,575,120,60,.55);
+if(p.precio.referencia>p.precio.efectivo){const value=money(p.precio.referencia);c.font='700 46px Ubuntu';const width=Math.min(c.measureText(value).width,280);mobileText(c,value,2155,735,280,46,26,textColor('price','#414749'));c.strokeStyle=textColor('price','#414749');c.lineWidth=3;c.beginPath();c.moveTo(2145,718);c.lineTo(2165+width,718);c.stroke()}
+drawVerticalDiscount(c,p.precio.descuento,2075,620,746,70);
 c.drawImage(img,3260-img.width*scale/2+x,515-img.height*scale/2+y,img.width*scale,img.height*scale);
 mobileText(c,registeredBrand(p),2080,360,610,70,40,textColor('title','#414749'));
 mobileText(c,titleWithoutBrand(p),2080,452,610,64,36,textColor('title','#414749'));
 mobileText(c,p.nombre,2080,510,610,46,26,textColor('name','#414749'),'400');
-drawPricePlate(c,'vertical',2075,535,620,155,p.precio.descuento>0);
-drawOfferPrice(c,p.precio.efectivo,2098,660,575,120,60,.55);
-if(p.precio.referencia>p.precio.efectivo){const value=money(p.precio.referencia);c.font='700 46px Ubuntu';const width=Math.min(c.measureText(value).width,280);mobileText(c,value,2155,735,280,46,26,textColor('price','#414749'));c.strokeStyle=textColor('price','#414749');c.lineWidth=3;c.beginPath();c.moveTo(2145,718);c.lineTo(2165+width,718);c.stroke()}
-if(p.precio.descuento>0){mobileText(c,'-'+p.precio.descuento+'%',2499,746,165,70,40,textColor('discount','#104d32'))}
 if(!existing){const button=document.createElement('button');button.type='button';button.className='secondary';button.disabled=true;button.addEventListener('click',()=>downloadCanvas(output,'horizontal-3840-'+(i+1)+'-'+p.id+'.png'));card.append(label,output,$('horizontal3840Controls'+index),button)}
 else{const controls=$('horizontal3840Controls'+index);if(controls.parentNode!==card)card.insertBefore(controls,card.querySelector('button'))}
 return card;
@@ -454,7 +522,24 @@ function exportBlob(output){const mime='image/'+$('exportFormat').value;return n
 function updateExportLabels(){const format=$('exportFormat').value.toUpperCase();$('download').textContent='Descargar escritorio '+format;root.querySelectorAll('#mobilePreviews button').forEach((button,i)=>{button.textContent='Descargar mobile '+(i+1)+' '+format});root.querySelectorAll('#storyPreviews button').forEach((button,i)=>{button.textContent='Descargar storie '+(i+1)+' '+format});root.querySelectorAll('#fhdPreviews button').forEach((button,i)=>{button.textContent='Descargar Pantalla FHD '+(i+1)+' '+format});root.querySelectorAll('#miniPreviews button').forEach((button,i)=>{button.textContent='Descargar Mini Totem '+(i+1)+' '+format});root.querySelectorAll('#horizontalPreviews button').forEach((button,i)=>{button.textContent='Descargar Horizontal 5760 '+(i+1)+' '+format});root.querySelectorAll('#horizontal3840Previews button').forEach((button,i)=>{button.textContent='Descargar Horizontal 3840 '+(i+1)+' '+format})}
 $('exportFormat').addEventListener('change',()=>{updateExportLabels();if(lastScene&&!$('downloadAll')?.disabled)updatePreviewLinks()});
 $('mobilePricePlate').addEventListener('change',()=>{if(lastScene?.formats.mobile)refreshEdits()});
-async function downloadCanvas(output,filename){try{const blob=await exportBlob(output),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename.replace(/\.png$/,'.'+blob.type.split('/')[1]);a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)}catch(error){status(error.message,true)}}
+function outputFolder(){return (window.bannerEmbedded?window.parent:window).bannerOutputFolder?.()}
+async function saveExport(blob,name,folder){
+const extension='.'+blob.type.split('/')[1];
+if(folder)return folder.save(blob,name,extension);
+const url=URL.createObjectURL(blob),link=document.createElement('a');
+link.href=url;link.download=name+extension;link.click();
+setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
+async function downloadCanvas(output,filename){
+try{
+const folder=await outputFolder();
+await saveExport(await exportBlob(output),filename.replace(/\.png$/,''),folder);
+if(folder)status('Archivo guardado en '+folder.name+'.');
+}catch(error){
+status(error.message,true);
+if(window.bannerEmbedded)window.parent.document.getElementById('outputFolderStatus').textContent=error.message;
+}
+}
 function renderScene(scene){
 textColors=readTextColors();
 const edited=scene.products.map((p,i)=>editedProduct(p,scene.slots[i].index));
@@ -462,6 +547,7 @@ if(scene.formats.desk){ctx.clearRect(0,0,1920,525);ctx.drawImage(scene.bg,0,0,19
 const count=scene.products.length;
 const productPositions=count===3?[532,965,1401]:[328,1281];
 const priceY=343;
+if(count>1)edited.forEach((p,i)=>drawDeskProductPrice(p,productPositions[i],priceY));
 edited.forEach((p,i)=>{const control=controlNames[scene.slots[i].index],zoom=Number($('zoom'+control).value),x=Number($('offset'+control+'X').value),y=Number($('offset'+control+'Y').value);if(count===1)singleProduct(p,scene.renderedImages[i],zoom,x,y);else product(p,scene.renderedImages[i],productPositions[i],priceY,zoom,x,y)});
 }
 if(scene.formats.mobile)renderMobile(scene,edited);if(scene.formats.story)renderStories(scene,edited);if(scene.formats.fhd)renderFhd(scene,edited);if(scene.formats.mini)renderMini(scene,edited);if(scene.formats.horizontal)renderHorizontal(scene,edited);if(scene.formats.horizontal3840)renderHorizontal3840(scene,edited);
@@ -484,15 +570,48 @@ const note=document.createElement('p');note.className='shared-note';note.textCon
 const cutout=document.createElement('fieldset');cutout.className='cutout-options';
 cutout.innerHTML='<legend>Fondo de la foto de catálogo</legend><label class="toggle"><input id="removeWhite'+name+'" type="checkbox" checked>Quitar fondo blanco</label><label class="toggle"><input id="removeInterior'+name+'" type="checkbox" checked>Quitar también blancos interiores</label><label>Intensidad de eliminación (5 a 90)<input id="tolerance'+name+'" type="number" min="5" max="90" step="1" value="35"></label><small>Aplica a este producto en los formatos de este banner. Las imágenes personalizadas conservan sus blancos y transparencia originales.</small>';
 desktopZoom.after(cutout);
+const reset=document.createElement('button');
+reset.type='button';reset.className='secondary';reset.id='resetImageSettings'+i;
+reset.textContent='Volver a ajustes por defecto';
+reset.addEventListener('click',()=>{
+if(busy||!lastScene)return;
+if(window.bannerEmbedded){
+const position=lastScene.slots.findIndex(slot=>slot.index===i);
+if(position<0)return;
+batchSettings?.reset(i,lastScene.slots[position].id);
+applyProductText(i,lastScene.products[position],batchPrices?.[position]);
+}else{
+try{localStorage.removeItem(imageSettingsKey)}catch{}
+}
+applyImageSettings(i,{});
+$('customImage'+name).value='';
+changeProductImage(i);
+});
+cutout.after(reset);
 $('imageControls').append(group);$('controlParking').append(mobileGroup);
-for(const field of ['removeWhite','removeInterior','tolerance'])$(field+name).addEventListener('change',()=>{syncCutoutControls();changeProductImage(i)});
-$('image'+name).addEventListener('change',()=>changeProductImage(i));
+for(const field of cutoutFields)$(field+name).addEventListener('change',event=>{
+const input=event.target,value=input.type==='checkbox'?input.checked:input.valueAsNumber;
+if(input.type==='checkbox'||input.validity.valid&&Number.isInteger(value))saveProductSetting(i,field,value);
+syncCutoutControls();changeProductImage(i);
+});
+$('image'+name).addEventListener('change',()=>{
+const image=Number($('image'+name).value);
+if(image>=0&&image<=10)saveProductSetting(i,'image',image);
+changeProductImage(i);
+});
 $('customImage'+name).addEventListener('change',()=>{if($('customImage'+name).files.length)$('image'+name).value='11';if($('image'+name).value==='11')changeProductImage(i)});
-for(const field of ['title','name','price','reference'])$(field+name).addEventListener('input',refreshEdits);
-for(const id of ['zoom'+name,'offset'+name+'X','offset'+name+'Y','mobileZoom'+name,'mobileX'+name,'mobileY'+name,'storyZoom'+name,'storyX'+name,'storyY'+name,'fhdZoom'+name,'fhdX'+name,'fhdY'+name,'miniZoom'+name,'miniX'+name,'miniY'+name,'horizontalZoom'+name,'horizontalX'+name,'horizontalY'+name,'horizontal3840Zoom'+name,'horizontal3840X'+name,'horizontal3840Y'+name]){const slider=$(id),number=$(id+'Number');
+for(const field of ['title','name','price','reference'])$(field+name).addEventListener('input',event=>{
+if(batchSettings){
+const input=event.target;
+if(input.type==='text')saveProductSetting(i,field,input.value);
+else if(Number.isSafeInteger(input.valueAsNumber)&&input.valueAsNumber>=0)saveProductSetting(i,field,input.valueAsNumber);
+}
+refreshEdits();
+});
+for(const field of placementFields){const id=placementId(field,name);const slider=$(id),number=$(id+'Number');
 // Canvas Y increases downward, so place larger offsets on the left.
 if(id.endsWith('Y'))slider.dir='rtl';
-function update(source){if(source.value===''||!Number.isFinite(Number(source.value)))return;const value=Math.max(Number(slider.min),Math.min(Number(slider.max),Math.round(Number(source.value))));slider.value=value;number.value=value;if(lastScene&&!busy)refreshEdits()}slider.addEventListener('input',()=>update(slider));number.addEventListener('input',()=>update(number));number.addEventListener('change',()=>{if(number.value==='')number.value=slider.value;update(number)})}
+function update(source){if(source.value===''||!Number.isFinite(Number(source.value)))return;const value=Math.max(Number(slider.min),Math.min(Number(slider.max),Math.round(Number(source.value))));slider.value=value;number.value=value;saveProductSetting(i,field,value);if(lastScene&&!busy)refreshEdits()}slider.addEventListener('input',()=>update(slider));number.addEventListener('input',()=>update(number));number.addEventListener('change',()=>{if(number.value==='')number.value=slider.value;update(number)})}
 }
 slotIds.forEach(id=>$(id).addEventListener('input',updateVersion));
 for(const id of Object.values(formatFields))$(id).addEventListener('change',()=>{invalidate();syncFormatSections();status('Formatos actualizados. Pulsa Generar Banner para aplicar la seleccion.')});
@@ -535,8 +654,7 @@ actions.append(button,message);root.querySelector('.results-heading').append(act
 button.addEventListener('click',async()=>{
 button.disabled=true;message.textContent='Preparando descargas…';
 try{
-const count=await window.bannerGenerator.downloadAll();
-message.textContent=count+' archivos enviados a descarga. Si el navegador lo solicita, permite las descargas múltiples.';
+message.textContent=await window.bannerGenerator.downloadAll();
 }catch(error){message.textContent=error.message}
 finally{button.disabled=!lastScene||busy||sceneCanvases(lastScene).length===0}
 });
@@ -560,29 +678,38 @@ const container=$(containerId);
 if(Array.from(container.querySelectorAll('button')).some(button=>button.disabled))throw new Error('Revisa los datos del banner antes de descargar.');
 Array.from(container.querySelectorAll('canvas')).forEach((output,i)=>outputs.push([output,prefix+'-'+(i+1)+'-'+lastScene.products[i].id]));
 }
+const folder=await outputFolder();
 // Encode every piece before starting downloads so export errors stop the whole batch.
 const files=await Promise.all(outputs.map(async([output,name])=>({blob:await exportBlob(output),name})));
+let saved=0;
 for(const {blob,name} of files){
-const url=URL.createObjectURL(blob),link=document.createElement('a');
-link.href=url;link.download=name+'.'+blob.type.split('/')[1];link.click();
-setTimeout(()=>URL.revokeObjectURL(url),10000);
-await new Promise(resolve=>setTimeout(resolve,200));
+try{await saveExport(blob,name,folder)}catch(error){
+throw new Error('Se guardaron '+saved+' de '+files.length+' archivos. '+error.message);
 }
-return files.length;
+saved++;
+if(!folder)await new Promise(resolve=>setTimeout(resolve,200));
+}
+return folder?files.length+' archivos guardados en '+folder.name+'.':files.length+' archivos enviados a descarga. Si el navegador lo solicita, permite las descargas múltiples.';
 },
-setPrices(prices){
+setPrices(prices,clearSavedPrices=false){
 if(!lastScene||busy)return false;
 if(!Array.isArray(prices)||prices.length!==lastScene.slots.length||prices.some(p=>!['efectivo','referencia'].every(key=>Number.isSafeInteger(p[key])&&p[key]>=0)))return false;
-lastScene.slots.forEach((slot,i)=>{const control=controlNames[slot.index];$('price'+control).value=prices[i].efectivo;$('reference'+control).value=prices[i].referencia});
+if(batchSettings)batchPrices=prices;
+lastScene.slots.forEach((slot,i)=>{
+const control=controlNames[slot.index];$('price'+control).value=prices[i].efectivo;$('reference'+control).value=prices[i].referencia;
+if(clearSavedPrices){saveProductSetting(slot.index,'price',undefined);saveProductSetting(slot.index,'reference',undefined)}
+});
 refreshEdits();return true;
 },
 endpointPrices:()=>lastScene?.products.map(p=>({efectivo:p.precio.efectivo,referencia:Number.isFinite(p.precio.referencia)?p.precio.referencia:p.precio.efectivo})),
 campaignConfig:entry=>({campaign:entry.meta.uuid,values:parseCampaign(JSON.stringify(entry))}),
 snapshot:()=>({campaign:campaignSelector.value,values:{...campaignValues},formats:selectedFormats(),exportFormat:$('exportFormat').value,mobilePricePlate:$('mobilePricePlate').value,ready:!!loadedCampaignId&&!campaignLoading&&!busy}),
 async run(config){
+if(window.bannerEmbedded){batchSettings=config.saved;batchPrices=config.initialPrices}
 if(!Array.from(campaignSelector.options).some(option=>option.value===config.campaign)){const option=document.createElement('option');option.value=config.campaign;option.textContent=config.campaign;campaignSelector.append(option)}
 campaignSelector.value=config.campaign;campaignValues={...config.values};loadedCampaignId=config.campaign;campaignLoading=false;
 slotIds.forEach((id,i)=>{$(id).value=config.ids[i]||''});updateVersion();
+if(batchSettings)for(const {index,id} of selectedSlots())applyImageSettings(index,batchSettings.read(index,id));
 for(const [key,id] of Object.entries(formatFields))$(id).checked=!!config.formats[key];
 $('exportFormat').value=config.exportFormat;
 $('mobilePricePlate').value=config.mobilePricePlate??'horizontal';

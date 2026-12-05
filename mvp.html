@@ -34,6 +34,11 @@
 					<label class="export-choice">Formato de descarga<select id="exportFormat"><option value="png">PNG (sin p&eacute;rdida)</option><option value="webp">WebP (calidad 90%)</option></select></label>
 					<label class="export-choice">Portaprecios mobile<select id="mobilePricePlate"><option value="horizontal" selected>Horizontal</option><option value="vertical">Vertical</option></select></label>
 				</div>
+				<div class="actions">
+					<button id="chooseOutputFolder" type="button" class="secondary">Elegir carpeta de salida</button>
+					<button id="clearOutputFolder" type="button" class="secondary" hidden>Quitar carpeta</button>
+					<span id="outputFolderStatus" role="status">Descargas del navegador</span>
+				</div>
 				<div class="actions"><button id="generate" type="submit">Generar banners <span aria-hidden="true">&rarr;</span></button></div>
 			</div>
 			<p id="status" role="status" aria-live="polite">Completa de uno a tres IDs. Los campos vacíos no se consultan. Los precios iniciales vienen del catálogo; el descuento se calcula con los precios editados.</p>
@@ -50,6 +55,6 @@
 		<details><summary>Uso en Modyo</summary><p>Selecciona una campa&ntilde;a para cargar sus fondos y colores desde Modyo. Luego completa los IDs y selecciona los formatos. Modo local: las entradas reales, el cat&aacute;logo y las im&aacute;genes se consultan mediante el servidor Python local.</p></details>
 	</main>
 </div>
-<link rel="stylesheet" href="mvp-batch.css?v=20261113-cards">
-<script src="mvp-batch.js?v=20261126-omitir-sin-formatos"></script>
-<script src="mvp-local.js?v=20261114-dynamic-campaigns"></script></body></html>
+<link rel="stylesheet" href="mvp-batch.css?v=20261205-sheet-layout">
+<script src="mvp-batch.js?v=20261205-sheet-layout"></script>
+<script src="mvp-local.js?v=20261205-remember-output-folder"></script></body></html>

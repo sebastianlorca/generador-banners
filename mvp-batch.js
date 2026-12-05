@@ -2,6 +2,7 @@
 'use strict';
 const root=document.getElementById('pcf-banner-mvp'),$=id=>root.querySelector('[id="'+id+'"]');
 const section=$('products-heading').closest('section');
+const productHelp=section.querySelector('.section-help');
 const modeLabel=document.createElement('label');modeLabel.textContent='Modo de generación';
 const mode=document.createElement('select');mode.id='generationMode';
 for(const [value,label] of [['individual','Individual'],['massive','Masivo desde Google Sheets']])mode.add(new Option(label,value));
@@ -14,9 +15,78 @@ $('campaign-heading').querySelector('.step-number').textContent='02';
 $('products-heading').querySelector('.step-number').textContent='03';
 $('formats-heading').querySelector('.step-number').textContent='04';
 const settings=document.createElement('div');settings.className='batch-settings';settings.hidden=true;
-settings.innerHTML='<label>Enlace o ID de Google Sheets<input id="sheetSource" type="text" value="https://docs.google.com/spreadsheets/d/1xxzzhsE9uj1GIkzc03Mv0GtBmfSR9GTM6GTRExqLgAI/edit?gid=1697499896#gid=1697499896"></label><label>Hoja semanal<select id="sheetWeek"></select></label><button id="loadSheets" type="button" class="secondary">Cargar / actualizar semana</button><label>Ciclo<select id="sheetCycle"><option value="9">Lunes a jueves · fila 9</option><option value="43">Viernes a domingo · fila 43</option></select></label><p id="sheetStatus" role="status" aria-live="polite"></p><div id="sheetSummary" class="batch-summary" hidden></div>';
+settings.innerHTML=`
+<label>Enlace o ID de Google Sheets<input id="sheetSource" type="text" value="https://docs.google.com/spreadsheets/d/1xxzzhsE9uj1GIkzc03Mv0GtBmfSR9GTM6GTRExqLgAI/edit?gid=1697499896#gid=1697499896"></label>
+<div class="batch-sheet-fields">
+  <label>Hoja semanal<select id="sheetWeek"></select></label>
+  <label>Ciclo<select id="sheetCycle"><option value="9">Lunes a jueves · fila 9</option><option value="43">Viernes a domingo · fila 43</option></select></label>
+  <button id="loadSheets" type="button" class="secondary">Cargar / actualizar semana</button>
+</div>
+<p id="sheetStatus" role="status" aria-live="polite"></p>
+<div id="sheetSummary" class="batch-summary" hidden></div>`;
 section.append(settings);
-const googleControls=document.createElement('div');
+const storagePrefix='pcf-banners:batch:';
+const storageControls=document.createElement('div');storageControls.className='batch-storage-controls';
+storageControls.innerHTML='<label>Ajustes guardados<select id="batchClearScope"><option value="cycle">Planilla, semana y ciclo actuales</option><option value="all">Todos los ajustes de Masivo</option></select></label><button type="button" class="secondary" id="clearBatchSettings">Borrar ajustes guardados</button><span id="batchStorageStatus" role="status"></span>';
+$('sheetStatus').before(storageControls);
+const storageStatus=$('batchStorageStatus');
+const filterLabel=document.createElement('label'),onlyNew=document.createElement('input'),filterText=document.createElement('span');
+onlyNew.id='onlyNewBanners';onlyNew.type='checkbox';onlyNew.disabled=true;
+filterLabel.className='toggle batch-status-filter';
+filterText.textContent='Solo nuevos o con cambios';
+filterLabel.append(onlyNew,filterText);
+const summaryBar=document.createElement('div'),sheetSummaryStatus=$('sheetStatus');
+summaryBar.className='batch-summary-bar';
+sheetSummaryStatus.before(summaryBar);
+summaryBar.append(filterLabel,sheetSummaryStatus);
+onlyNew.addEventListener('change',summarize);
+function sheetId(){
+const source=$('sheetSource').value.trim();let id=source;
+if(source.startsWith('https://')){const url=new URL(source);if(url.hostname!=='docs.google.com')throw new Error('Usa un enlace de docs.google.com.');id=url.pathname.match(/^\/spreadsheets\/d\/([A-Za-z0-9_-]+)/)?.[1]||''}
+if(!/^[A-Za-z0-9_-]{20,100}$/.test(id))throw new Error('Introduce un enlace o ID válido de Google Sheets.');
+return id;
+}
+function cycleSettingsKey(){return storagePrefix+[sheetId(),$('sheetWeek').value,$('sheetCycle').value].join(':')}
+function storedCycle(key){
+try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}
+}
+function groupSettings(key,group){
+const productKey=(index,id)=>group.cell+':'+index+':'+id;
+function update(entry,change){
+try{
+const cycle=storedCycle(key),value=change(cycle[entry]||{});
+if(value===null)delete cycle[entry];else cycle[entry]=value;
+if(Object.keys(cycle).length)localStorage.setItem(key,JSON.stringify(cycle));else localStorage.removeItem(key);
+storageStatus.textContent='';
+return true;
+}catch{
+storageStatus.textContent='No se pudieron guardar los ajustes en el navegador. Los cambios actuales siguen disponibles en esta sesión.';
+return false;
+}
+}
+return {
+read:(index,id)=>storedCycle(key)[productKey(index,id)]||{},
+save:(index,id,field,value)=>update(productKey(index,id),previous=>{
+if(value===undefined)delete previous[field];else previous[field]=value;
+return Object.keys(previous).length?previous:null;
+}),
+reset:(index,id)=>update(productKey(index,id),()=>null),
+readPriceSource:()=>storedCycle(key)[group.cell+':prices:'+group.ids.join('-')]?.useSheet,
+savePriceSource:useSheet=>update(group.cell+':prices:'+group.ids.join('-'),()=>({useSheet}))
+};
+}
+$('clearBatchSettings').addEventListener('click',()=>{
+const all=$('batchClearScope').value==='all';
+try{
+const keys=all?Object.keys(localStorage).filter(key=>key.startsWith(storagePrefix)):[cycleSettingsKey()];
+if(!window.confirm(all?'¿Borrar todos los ajustes guardados de Masivo?':'¿Borrar los ajustes guardados de esta planilla, semana y ciclo?'))return;
+for(const key of keys)localStorage.removeItem(key);
+clearBatch();
+storageStatus.textContent='Ajustes borrados. Vuelve a generar para aplicar los valores por defecto.';
+}catch(error){storageStatus.textContent='No se pudieron borrar los ajustes. '+error.message}
+});
+const googleControls=document.createElement('div');googleControls.className='batch-google-controls';
+const googleActions=document.createElement('div');googleActions.className='batch-google-actions';
 const googleStatus=document.createElement('p');googleStatus.setAttribute('role','status');
 for(const [action,label] of [['connect','Conectar con Google'],['disconnect','Desconectar Google']]){
 const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=label;
@@ -26,9 +96,9 @@ googleStatus.textContent=action==='connect'?'Completa el inicio de sesión en la
 try{const response=await fetch('/api/google/'+action,{method:'POST',headers:{'X-Banners-Action':'google-auth'},signal:AbortSignal.timeout(200000)}),data=await response.json();if(!response.ok)throw Error(data.error);sheets=[];summarize();googleStatus.textContent=data.connected?'Google conectado. Carga la semana para leer con esta cuenta.':'Google desconectado de este equipo.'}
 catch(error){googleStatus.textContent=error.message}
 finally{buttons.forEach(item=>item.disabled=false)}
-});googleControls.append(button);
+});googleActions.append(button);
 }
-googleControls.append(googleStatus);settings.prepend(googleControls);
+googleControls.append(googleActions,googleStatus);settings.prepend(googleControls);
 fetch('/api/google/status',{cache:'no-store'}).then(response=>response.ok?response.json():null).then(data=>{if(data)googleStatus.textContent=data.connected?'Google conectado en este equipo.':'Conecta con Google para leer una planilla privada.'}).catch(()=>{});
 for(let week=1;week<=52;week++){const name='W'+String(week).padStart(2,'0');$('sheetWeek').add(new Option(name,name))}
 const results=document.createElement('div');results.id='individualResults';
@@ -48,6 +118,9 @@ const groupFormats=new WeakMap();
 const formatHelp=$('formats-heading').nextElementSibling;
 const individualFormatHelp=formatHelp.textContent;
 const groups=()=>sheets.find(sheet=>sheet.name===$('sheetWeek').value)?.cycles[$('sheetCycle').value]||[];
+const newStatuses=new Set(['ingresado','cambio en morado']);
+const normalizedStatus=group=>String(group.sheetStatus||'').trim().replace(/\s+/g,' ').toLowerCase();
+const matchesStatus=group=>!onlyNew.checked||newStatuses.has(normalizedStatus(group));
 const slug=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
 function campaignFor(group){
 const concept=group.campaignConcept?.trim();
@@ -63,12 +136,15 @@ const groupLabel=group=>group.cell+': '+(group.name||group.ids.join(' - ')||grou
 const shortGroupLabel=group=>{const characters=Array.from(groupLabel(group));return characters.length>45?characters.slice(0,44).join('')+'…':characters.join('')};
 function clearBatch(){tabs.replaceChildren();panels.replaceChildren();progress.textContent=''}
 function updateSummaryStatus(){
-const cards=Array.from($('sheetSummary').children),review=cards.filter(card=>card.dataset.state!=='ready').length;
-$('sheetStatus').textContent=sheets.length?cards.length+' banners · '+(cards.length-review)+' listos · '+review+' por revisar'+(cards.length?'':' en este ciclo'):'';
+const cards=Array.from($('sheetSummary').children),review=cards.filter(card=>card.dataset.state==='review').length;
+const ready=cards.filter(card=>card.dataset.state==='ready').length,excluded=cards.length-ready-review;
+$('sheetStatus').textContent=sheets.length?cards.length+' banners · '+ready+' listos · '+review+' por revisar'+(cards.length?'':' en este ciclo')+(excluded?' · '+excluded+' fuera del filtro':''):'';
 }
 function summarize(){
 clearBatch();const rows=groups(),summary=$('sheetSummary');summary.replaceChildren();summary.hidden=!rows.length;
+onlyNew.disabled=!rows.length;
 for(const group of rows){
+const selected=matchesStatus(group);
 const row=document.createElement('div'),heading=document.createElement('p');
 row.className='batch-group';heading.id='sheet-group-'+group.cell;
 const header=document.createElement('div'),position=document.createElement('span'),badge=document.createElement('span');
@@ -79,14 +155,24 @@ const concept=document.createElement('p'),cell=document.createElement('small');l
 cell.className='batch-card-cell';cell.textContent='Celda de campaña: '+group.campaignCell;
 try{const entry=campaignFor(group);concept.textContent='Campaña: '+entry.meta.name}catch(error){campaignError=error.message;concept.textContent=group.campaignConcept?'No encontramos una campaña para «'+group.campaignConcept+'».':'Falta el concepto de campaña.';if(error.message.includes('varias campañas'))concept.textContent='El concepto coincide con varias campañas.';cell.textContent='Revisa '+group.campaignCell+' en la planilla. Este banner se omitirá.';concept.className='batch-card-warning'}
 row.append(concept,cell);
+const sheetStatus=document.createElement('small');sheetStatus.className='batch-card-cell';
+const statusValue=document.createElement('span');
+statusValue.textContent=group.sheetStatus?.trim()||'Sin estado';
+const statusKey=normalizedStatus(group);
+if(newStatuses.has(statusKey)){
+statusValue.className='batch-sheet-status';
+statusValue.dataset.status=statusKey;
+}
+sheetStatus.append('Estado en planilla: ',statusValue,group.statusCell?' · '+group.statusCell:'');
+row.append(sheetStatus);
 const products=document.createElement('p');products.className='batch-card-products';products.textContent='Productos: '+(group.ids.join(' · ')||'IDs inválidos');row.append(products);
-if(group.error){const error=document.createElement('p');error.className='batch-card-warning';error.textContent=group.error;row.append(error);row.dataset.state='review';badge.textContent='⚠ Revisar IDs';continue}
+if(group.error){const error=document.createElement('p');error.className='batch-card-warning';error.textContent=group.error;row.append(error);row.dataset.state=selected?'review':'excluded';badge.textContent=selected?'⚠ Revisar IDs':'Fuera del filtro';continue}
 const controls=document.createElement('div');
 controls.className='batch-group-formats';controls.setAttribute('role','group');controls.setAttribute('aria-labelledby',heading.id);
 let formats=groupFormats.get(group);
 if(!formats){formats=Object.fromEntries(formatInputs.map(input=>[formatKey(input),input.checked]));groupFormats.set(group,formats)}
 const allLabel=document.createElement('label'),allFormats=document.createElement('input');
-allFormats.type='checkbox';
+allFormats.type='checkbox';allFormats.disabled=!selected;
 allLabel.append(allFormats,document.createTextNode('Todos'));controls.append(allLabel);
 allFormats.addEventListener('change',()=>{
 for(const checkbox of controls.querySelectorAll('[data-format]')){
@@ -97,13 +183,13 @@ clearBatch();updateCard();
 });
 const updateCard=()=>{
 const selected=Object.values(formats),empty=!selected.some(Boolean);
-allFormats.checked=selected.every(Boolean);
-allFormats.indeterminate=!empty&&!allFormats.checked;
-row.dataset.state=campaignError||empty?'review':'ready';badge.textContent=campaignError?'⚠ Sin campaña':empty?'⚠ Sin formatos':'✓ Listo';updateSummaryStatus()};
+allFormats.checked=!allFormats.disabled&&selected.every(Boolean);
+allFormats.indeterminate=!allFormats.disabled&&!empty&&!allFormats.checked;
+row.dataset.state=allFormats.disabled?'excluded':campaignError||empty?'review':'ready';badge.textContent=allFormats.disabled?'Fuera del filtro':campaignError?'⚠ Sin campaña':empty?'⚠ Sin formatos':'✓ Listo';updateSummaryStatus()};
 row.updateStatus=updateCard;
 for(const input of formatInputs){
 const key=formatKey(input),label=document.createElement('label'),checkbox=document.createElement('input');
-checkbox.type='checkbox';checkbox.checked=formats[key];checkbox.dataset.format=key;
+checkbox.type='checkbox';checkbox.checked=selected&&formats[key];checkbox.disabled=!selected;checkbox.dataset.format=key;
 checkbox.addEventListener('change',()=>{formats[key]=checkbox.checked;clearBatch();updateCard()});
 label.append(checkbox,document.createTextNode(input.nextElementSibling.firstChild.textContent));controls.append(label);
 }
@@ -114,6 +200,7 @@ updateSummaryStatus();
 mode.addEventListener('change',()=>{
 const massive=mode.value==='massive';campaignSection.hidden=massive;$('selector-campana').disabled=massive;$('selector-campana').required=!massive;
 $('generate').disabled=false;settings.hidden=!massive;section.querySelector('.product-fields').hidden=massive;$('version').hidden=massive;
+productHelp.hidden=massive;$('products-heading').lastChild.textContent=massive?' Productos desde Google Sheets':' Productos';
 formatHelp.textContent=massive?'Cambia un formato aquí para aplicarlo a todos los grupos. Ajusta cada banner en la lista de la planilla.':individualFormatHelp;
 for(const id of ['left','right','third'])$(id).disabled=massive;
 results.hidden=massive;batch.hidden=!massive;
@@ -122,14 +209,12 @@ $('sheetWeek').addEventListener('change',()=>{sheets=[];summarize();$('sheetStat
 $('sheetSource').addEventListener('input',()=>{sheets=[];summarize();$('sheetStatus').textContent='Carga la planilla para aplicar el nuevo enlace.'});
 $('loadSheets').addEventListener('click',async()=>{
 if(loading||running)return;loading=true;clearBatch();sheets=[];$('sheetSummary').hidden=true;$('sheetWeek').disabled=true;$('loadSheets').disabled=true;$('sheetSource').disabled=true;
-const source=$('sheetSource').value.trim();let id=source;
 try{
-if(source.startsWith('https://')){const url=new URL(source);if(url.hostname!=='docs.google.com')throw new Error('Usa un enlace de docs.google.com.');id=url.pathname.match(/^\/spreadsheets\/d\/([A-Za-z0-9_-]+)/)?.[1]||''}
-if(!/^[A-Za-z0-9_-]{20,100}$/.test(id))throw new Error('Introduce un enlace o ID válido de Google Sheets.');
+const id=sheetId();
 $('sheetStatus').textContent='Leyendo hojas y ciclos de Google Sheets… La carga puede tardar hasta 2 minutos.';
 const response=await fetch('/api/sheets?id='+encodeURIComponent(id)+'&week='+encodeURIComponent($('sheetWeek').value),{cache:'no-store',signal:AbortSignal.timeout(150000)}),data=await response.json();
 if(!response.ok)throw new Error(data.error||'No se pudo cargar la planilla.');
-if(data.sheets.some(sheet=>Object.values(sheet.cycles).some(rows=>rows.some(group=>!Object.hasOwn(group,'campaignConcept')))))throw new Error('El servidor local está ejecutando la versión anterior, que no lee conceptos de campaña. Cierra la ventana del servidor Python, vuelve a ejecutar iniciar-mvp.cmd y pulsa Cargar / actualizar planilla.');
+if(data.sheets.some(sheet=>Object.values(sheet.cycles).some(rows=>rows.some(group=>!Object.hasOwn(group,'sheetStatus')))))throw new Error('Reinicia iniciar-mvp.cmd para que el servidor local lea los estados de la planilla y vuelve a cargar la semana.');
 if(data.sheets.length!==1||data.sheets[0].name!==$('sheetWeek').value)throw new Error('El servidor no devolvió la semana seleccionada. Reinicia iniciar-mvp.cmd y recarga con Ctrl+F5.');
 sheets=data.sheets;summarize();
 }catch(error){$('sheetStatus').textContent=error.message}
@@ -156,11 +241,14 @@ return frame;
 }
 window.bannerBatch={isMassive:()=>mode.value==='massive',async generate(){
 if(running||loading)return;
-const config=window.bannerGenerator.snapshot(),cycleGroups=groups();
+const config=window.bannerGenerator.snapshot(),allGroups=groups(),cycleGroups=allGroups.filter(matchesStatus);
+const excluded=allGroups.length-cycleGroups.length;
+if(excluded&&!cycleGroups.length){$('status').textContent='Este ciclo no tiene banners con estado Ingresado o Cambio en Morado.';return}
 if(!cycleGroups.length||cycleGroups.some(group=>group.error)){$('status').textContent='Carga una planilla y selecciona un ciclo con grupos válidos. Corrige los errores antes de generar.';return}
 const rows=cycleGroups.filter(group=>Object.values(groupFormats.get(group)).some(Boolean));
 if(!rows.length){$('status').textContent='Selecciona al menos un formato en algún banner del ciclo.';return}
 const skipped=cycleGroups.length-rows.length;
+const settingsKey=cycleSettingsKey();
 clearBatch();running=true;lock(true);batch.hidden=false;let failures=0;
 try{
 for(let i=0;i<rows.length;i++){
@@ -171,7 +259,8 @@ tab.addEventListener('click',()=>activate(i));tabs.append(tab);panels.append(pan
 progress.textContent='Generando '+(i+1)+' de '+rows.length+' · '+group.cell+'…';
 try{
 const entry=campaignFor(group);
-const frame=await createFrame(panel,{...config,...window.bannerGenerator.campaignConfig(entry),formats:groupFormats.get(group),ids:group.ids}),generator=frame.contentWindow.bannerGenerator,endpointPrices=generator.endpointPrices();
+const saved=groupSettings(settingsKey,group),useSheet=!!group.sheetPrices&&saved.readPriceSource()!==false;
+const frame=await createFrame(panel,{...config,...window.bannerGenerator.campaignConfig(entry),formats:groupFormats.get(group),ids:group.ids,saved,initialPrices:useSheet?group.sheetPrices:null}),generator=frame.contentWindow.bannerGenerator,endpointPrices=generator.endpointPrices();
 const downloads=document.createElement('div'),downloadAll=document.createElement('button'),downloadStatus=document.createElement('span');
 downloads.className='batch-downloads';downloadAll.type='button';downloadAll.textContent='Descargar todos los formatos';
 downloadStatus.setAttribute('role','status');downloadStatus.setAttribute('aria-live','polite');
@@ -179,20 +268,21 @@ downloads.append(downloadAll,downloadStatus);panel.prepend(downloads);
 downloadAll.addEventListener('click',async()=>{
 downloadAll.disabled=true;downloadStatus.textContent='Preparando descargas…';
 try{
-const count=await generator.downloadAll();
-downloadStatus.textContent=count+' archivos enviados a descarga. Si el navegador lo solicita, permite las descargas múltiples.';
+downloadStatus.textContent=await generator.downloadAll();
 }catch(error){downloadStatus.textContent=error.message}
 finally{downloadAll.disabled=false}
 });
 const label=document.createElement('label'),checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.className='sheet-prices-toggle';
-checkbox.checked=!!group.sheetPrices;checkbox.disabled=!group.sheetPrices;
+checkbox.checked=useSheet;checkbox.disabled=!group.sheetPrices;
 label.className='sheet-prices-control';label.append(checkbox,document.createTextNode(' Usar precios de planilla'));panel.prepend(label);
-if(group.sheetPrices)generator.setPrices(group.sheetPrices);
-else{const warning=document.createElement('p');warning.textContent=(group.priceError||'La planilla no tiene precios válidos para este grupo.')+' Se usan los precios del endpoint.';label.after(warning)}
-checkbox.addEventListener('change',()=>generator.setPrices(checkbox.checked?group.sheetPrices:endpointPrices));
+if(!group.sheetPrices){const warning=document.createElement('p');warning.textContent=(group.priceError||'La planilla no tiene precios válidos para este grupo.')+' Se usan los precios del endpoint.';label.after(warning)}
+checkbox.addEventListener('change',()=>{
+if(generator.setPrices(checkbox.checked?group.sheetPrices:endpointPrices,true))saved.savePriceSource(checkbox.checked);
+else checkbox.checked=!checkbox.checked;
+});
 }catch(error){failures++;panel.replaceChildren();tab.dataset.error='true';tab.textContent+=' · Error';const p=document.createElement('p');p.textContent=group.cell+': '+error.message;panel.append(p)}
 }
-activate(0);progress.textContent='Proceso terminado: '+(rows.length-failures)+' grupos generados y '+failures+' con error.'+(skipped?' Sin formatos: '+skipped+' (omitidos).':'');$('status').textContent=progress.textContent;
+activate(0);progress.textContent='Proceso terminado: '+(rows.length-failures)+' grupos generados y '+failures+' con error.'+(skipped?' Sin formatos: '+skipped+' (omitidos).':'')+(excluded?' Fuera del filtro: '+excluded+'.':'');$('status').textContent=progress.textContent;
 }finally{running=false;lock(false)}
 }};
 $('selector-campana').addEventListener('change',()=>{if(!running)clearBatch()});
@@ -203,7 +293,7 @@ for(const sheet of sheets)for(const cycle of Object.values(sheet.cycles))for(con
 const formats=groupFormats.get(group);
 if(formats)formats[key]=input.checked;
 }
-for(const checkbox of $('sheetSummary').querySelectorAll('[data-format="'+key+'"]'))checkbox.checked=input.checked;
+for(const checkbox of $('sheetSummary').querySelectorAll('[data-format="'+key+'"]'))checkbox.checked=!checkbox.disabled&&input.checked;
 for(const card of $('sheetSummary').children)card.updateStatus?.();
 clearBatch();
 });

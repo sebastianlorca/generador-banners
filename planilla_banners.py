@@ -8,6 +8,7 @@ from xml.etree import ElementTree as ET
 
 NS = {'s': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
 RID = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id'
+WEEK_ROWS = ('2', '3', '9', '17', '18', '29', '36', '37', '43', '51', '52', '63')
 
 
 def parse_prices(value, count):
@@ -40,7 +41,7 @@ def parse_workbook(content):
             rows = {'9': [], '43': []}
             prices = {}
             for row in ET.fromstring(archive.read(path)).findall('s:sheetData/s:row', NS):
-                if row.attrib.get('r') not in ('3', '9', '17', '18', '29', '37', '43', '51', '52', '63'):
+                if row.attrib.get('r') not in WEEK_ROWS:
                     continue
                 for cell in row.findall('s:c', NS):
                     ref = cell.attrib.get('r', '')
@@ -85,6 +86,8 @@ def finish_groups(rows, prices):
         for group in groups:
             del group['_column']
             column_name = re.match(r'[A-Z]+', group['cell'])[0]
+            group['statusCell'] = column_name + ('2' if cycle == '9' else '36')
+            group['sheetStatus'] = prices.get(group['statusCell'], '')
             group['campaignCell'] = column_name + ('3' if cycle == '9' else '37')
             group['campaignConcept'] = prices.get(group['campaignCell'], '')
             group['nameCell'] = column_name + ('29' if cycle == '9' else '63')

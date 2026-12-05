@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from http.client import parse_headers
 from io import BytesIO
 from types import SimpleNamespace
-from planilla_banners import parse_week_rows
+from planilla_banners import WEEK_ROWS, parse_week_rows
 from concurrent.futures import ThreadPoolExecutor
 import google_sheets_auth
 
@@ -113,8 +113,8 @@ class Handler(SimpleHTTPRequestHandler):
             if creds:
                 values = google_sheets_auth.read_rows(spreadsheet, week, creds)
             else:
-                with ThreadPoolExecutor(max_workers=10) as pool:
-                    values = dict(pool.map(read_row, ('3', '9', '17', '18', '29', '37', '43', '51', '52', '63')))
+                with ThreadPoolExecutor(max_workers=len(WEEK_ROWS)) as pool:
+                    values = dict(pool.map(read_row, WEEK_ROWS))
             payload = {'sheets': [parse_week_rows(week, values)]}
         except HTTPError as error:
             code = 502

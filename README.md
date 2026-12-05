@@ -212,7 +212,9 @@ Cada banner toma su propia campaña de la planilla; no necesitas seleccionar una
 
 Cuando la planilla contiene precios válidos para un grupo, se aplican inicialmente. El control **Usar precios de planilla** permite alternar con los precios del catálogo. Si los precios de la planilla no son válidos, se muestra una advertencia y se utilizan los del catálogo.
 
-La carga obtiene diez filas de la semana seleccionada, sin descargar el Excel completo: con OAuth utiliza una consulta agrupada a Sheets API; sin conexión utiliza consultas públicas en paralelo. Puede tardar: el servidor espera hasta 120 segundos por consulta y el navegador hasta 150 segundos. Cambiar de semana limpia el lote y requiere cargarla de nuevo.
+Activa **Solo nuevos o con cambios** para generar únicamente los grupos con estado **Ingresado** o **Cambio en Morado**. El estado se lee de la fila 2 para lunes a jueves y de la fila 36 para viernes a domingo. Al quitar el filtro se recupera la selección de formatos de los grupos excluidos.
+
+La carga obtiene doce filas de la semana seleccionada, sin descargar el Excel completo: con OAuth utiliza una consulta agrupada a Sheets API; sin conexión utiliza consultas públicas en paralelo. Puede tardar: el servidor espera hasta 120 segundos por consulta y el navegador hasta 150 segundos. Cambiar de semana limpia el lote y requiere cargarla de nuevo.
 
 Este modo depende de la estructura de la planilla del proyecto; no importa automáticamente cualquier tabla de Google Sheets. Para una planilla privada utiliza la conexión Google descrita arriba.
 

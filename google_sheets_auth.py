@@ -5,9 +5,9 @@ import json
 import os
 from pathlib import Path
 import threading
+from planilla_banners import WEEK_ROWS as ROWS
 
 SCOPES = ['https://www.googleapis.com/auth/spreadsheets.readonly']
-ROWS = ('3', '9', '17', '18', '29', '37', '43', '51', '52', '63')
 LOCK = threading.Lock()
 
 

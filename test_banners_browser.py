@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent
 TEST = r'''
 <script>
 (async()=>{
-const $=id=>document.getElementById(id),wait=async predicate=>{for(let i=0;i<300;i++){if(predicate())return;await new Promise(r=>setTimeout(r,50))}throw Error('Tiempo de espera agotado')},assert=(v,m)=>{if(!v)throw Error(m)};
+const $=id=>document.getElementById(id),wait=async predicate=>{for(let i=0;i<300;i++){if(await predicate())return;await new Promise(r=>setTimeout(r,50))}throw Error('Tiempo de espera agotado')},assert=(v,m)=>{if(!v)throw Error(m)};
 try{
 await wait(()=>window.bannerGenerator);
 assert(!bannerGenerator.snapshot().ready,'Inicio sin campaña individual');
@@ -68,12 +68,12 @@ const batchPlatePixel=(x,y)=>Array.from(batchMobile.getContext('2d').getImageDat
 const batchPlate=$('mobilePricePlate');
 assert(batchPlatePixel(250,303)==='142,232,178','Mobile horizontal inicial en Masivo');
 batchPlate.value='vertical';batchPlate.dispatchEvent(new Event('change'));
-assert(batchPlatePixel(243,324)==='169,228,176','Cambiar Mobile masivo a vertical');
+assert(batchPlatePixel(243,332)==='169,228,176','Cambiar Mobile masivo a vertical');
 batchPlate.value='horizontal';batchPlate.dispatchEvent(new Event('change'));
 assert(batchPlatePixel(250,303)==='142,232,178','Volver a Mobile horizontal en Masivo');
 await wait(()=>tabs[0].getAttribute('aria-selected')==='true'&&getComputedStyle(tabs[0]).backgroundColor!==getComputedStyle(tabs[2]).backgroundColor);
 assert(first.getElementById('download').disabled===false,'Descarga habilitada');
-assert(first.getElementById('titleLeft').value==='Familia Marca®','Marca registrada en titulo del grupo');
+assert(first.getElementById('titleLeft').value==='Celular ZTE®','Titulo masivo convierte Smartphone a Celular y conserva la marca');
 const toggles=[...document.querySelectorAll('.sheet-prices-toggle')];
 assert(toggles[0].checked&&first.getElementById('priceLeft').value==='619990','Precios de planilla iniciales');
 assert(first.getElementById('referenceLeft').value==='1029990','Referencial de planilla');
@@ -115,6 +115,24 @@ assert(sent.length===1&&sent[0].startsWith('banner-')&&sent[0].endsWith('.webp')
 sent.length=0;
 await frames[1].contentWindow.bannerGenerator.downloadAll();
 assert(sent.length===2&&sent.every(name=>name.startsWith('banner-mobile-')&&name.endsWith('.webp')),'Descargar todas las piezas Mobile del grupo');
+const storage=await navigator.storage.getDirectory();
+const outputFolder=await storage.getDirectoryHandle('banners-'+Date.now(),{create:true});
+window.showDirectoryPicker=async options=>{
+assert(options.mode==='readwrite','Solicitar permiso de escritura');
+return outputFolder;
+};
+$('chooseOutputFolder').click();
+await wait(()=>$('outputFolderStatus').textContent===outputFolder.name);
+const reopened=document.createElement('iframe');reopened.src='/mvp.html';document.body.append(reopened);
+await wait(()=>reopened.contentDocument?.getElementById('outputFolderStatus')?.textContent===outputFolder.name);
+assert((await reopened.contentWindow.bannerOutputFolder()).name===outputFolder.name,'Recordar carpeta en una nueva carga');
+reopened.remove();
+const savedMessage=await frames[1].contentWindow.bannerGenerator.downloadAll();
+assert(savedMessage.includes(outputFolder.name)&&sent.length===2,'Guardar Masivo en carpeta sin descargas del navegador');
+for(const name of sent){
+const file=await (await outputFolder.getFileHandle(name)).getFile();
+assert(file.size>0,'Archivo WebP guardado en carpeta');
+}
 const canvas=first.getElementById('canvas');const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp'));assert(blob?.type==='image/webp','Exportar WebP real');
 $('generationMode').value='individual';$('generationMode').dispatchEvent(new Event('change'));
 assert(!$('individualResults').hidden&&!$('left').disabled,'Modo individual');
@@ -125,8 +143,16 @@ const result=await bannerGenerator.run({...config,ids:['1','2','3']});assert(res
 assert($('imageLeft').value==='0'&&$('imageSourceLeft').textContent.includes('foto original'),'Foto original por defecto en Individual');
 assert($('imageRight').value==='1','Foto 1 cuando falta la original');
 assert(document.querySelectorAll('#individualResults canvas').length===19,'Canvas de siete formatos');
-assert($('titleLeft').value==='Familia Marca®','Marca registrada en modo Individual');
+assert($('titleLeft').value==='Celular ZTE®','Titulo individual convierte Smartphone a Celular y conserva la marca');
 assert($('downloadAll')&&!$('downloadAll').disabled,'Descarga masiva disponible en modo Individual');
+$('download').click();
+await wait(()=>$('status').textContent.includes('Archivo guardado'));
+const savedDesk=await (await outputFolder.getFileHandle('banner-1-2-3.webp')).getFile();
+assert(savedDesk.size>0,'Descarga individual comparte la carpeta');
+$('download').click();
+await wait(async()=>await outputFolder.getFileHandle('banner-1-2-3 (2).webp').then(handle=>handle.getFile()).then(file=>file.size>0).catch(()=>false));
+$('clearOutputFolder').click();
+assert(!await window.bannerOutputFolder(),'Quitar carpeta restablece las descargas del navegador');
 await wait(()=>document.querySelectorAll('#individualResults a.banner-preview-link[href^="blob:"]').length===19);
 const individualPreview=$('canvas').closest('a');
 assert((await(await fetch(individualPreview.href)).blob()).type==='image/webp','Blob de vista previa respeta selector WebP');
@@ -134,22 +160,73 @@ const pixel=(container,x,y)=>Array.from($(container).querySelector('canvas').get
 const selectPlate=value=>{$('mobilePricePlate').value=value;$('mobilePricePlate').dispatchEvent(new Event('change'))};
 assert(config.mobilePricePlate==='horizontal'&&pixel('mobilePreviews',250,303)==='142,232,178','Mobile horizontal por defecto');
 selectPlate('vertical');
-assert(pixel('mobilePreviews',243,324)==='169,228,176','SVG vertical con grupo DCTO visible');
+assert(pixel('mobilePreviews',243,332)==='169,228,176','SVG vertical con grupo DCTO visible');
 assert(pixel('storyPreviews',885,1480)==='142,232,178','SVG horizontal en Storie');
 bannerGenerator.setPrices([{efectivo:100,referencia:100},{efectivo:100,referencia:0},{efectivo:100,referencia:100}]);
-assert(pixel('mobilePreviews',243,324)!=='169,228,176','Ocultar DCTO con descuento cero');
+assert(pixel('mobilePreviews',243,332)!=='169,228,176','Ocultar DCTO con descuento cero');
 assert(pixel('storyPreviews',885,1480)==='142,232,178','Conservar verde del horizontal sin descuento');
 bannerGenerator.setPrices([{efectivo:100,referencia:200},{efectivo:100,referencia:200},{efectivo:100,referencia:200}]);
-assert(pixel('mobilePreviews',243,324)==='169,228,176','Restaurar DCTO al volver el descuento');
+assert(pixel('mobilePreviews',243,332)==='169,228,176','Restaurar DCTO al volver el descuento');
 selectPlate('horizontal');
 assert(pixel('mobilePreviews',250,303)==='142,232,178','Volver a Mobile horizontal');
 assert(pixel('storyPreviews',885,1480)==='142,232,178','Storie conserva el portaprecio');
+for(const [id,value] of [['zoomLeftNumber',200],['offsetLeftXNumber',100],['offsetLeftYNumber',200],['mobileZoomLeftNumber',175]]){
+$(id).value=value;$(id).dispatchEvent(new Event('input'));
+}
+$('toleranceLeft').value=60;$('toleranceLeft').dispatchEvent(new Event('change'));
+await wait(()=>!$('removeWhiteLeft').disabled);
+$('removeWhiteLeft').click();
+await wait(()=>!$('removeWhiteLeft').disabled);
+const savedSettings=JSON.parse(localStorage.getItem('pcf-banners:individual-image-settings'));
+assert(savedSettings.zoom===200&&savedSettings.offsetX===100&&savedSettings.offsetY===200&&savedSettings.tolerance===60&&savedSettings.removeWhite===false,'Guardar los ajustes combinados de la imagen');
+assert((await bannerGenerator.run({...config,ids:['3']})).ok,'Generar otro producto');
+assert($('zoomLeft').value==='200'&&!$('removeWhiteLeft').checked,'Otro producto hereda la configuracion Individual');
+assert((await bannerGenerator.run({...config,ids:['3','4']})).ok,'Generar otro producto en otro campo');
+assert($('zoomRight').value==='200'&&$('zoomRightNumber').value==='200'&&$('offsetRightX').value==='100'&&$('offsetRightY').value==='200'&&$('mobileZoomRight').value==='175'&&$('toleranceRight').value==='60'&&!$('removeWhiteRight').checked,'Aplicar configuracion compartida a todos los controles del producto nuevo');
+$('resetImageSettings1').click();
+await wait(()=>!$('imageRight').disabled);
+assert($('zoomRight').value==='100'&&$('offsetRightXNumber').value==='0'&&$('offsetRightYNumber').value==='0'&&$('mobileZoomRight').value==='100'&&$('toleranceRight').value==='35'&&$('removeWhiteRight').checked,'Restaurar controles de imagen a sus valores por defecto');
+assert(localStorage.getItem('pcf-banners:individual-image-settings')===null,'Borrar los ajustes compartidos al restaurar');
 $('sheetCycle').value='43';$('sheetCycle').dispatchEvent(new Event('change'));assert($('sheetSummary').children.length===2,'Segundo ciclo');
 assert($('sheetStatus').textContent.includes('1 listos · 1 por revisar')&&$('sheetSummary').children[1].querySelector('.batch-card-badge').textContent.includes('Sin campaña'),'Campaña pendiente visible en tarjeta y conteo');
 $('generationMode').value='massive';$('generationMode').dispatchEvent(new Event('change'));
 await bannerBatch.generate();assert(document.querySelectorAll('iframe').length===1,'Generar segundo ciclo');
 assert(document.querySelectorAll('.batch-panel')[1].textContent.includes('no ten\u00eda concepto'),'Omitir concepto vacio');
+const batchPrefix='pcf-banners:batch:';
+const cycleKey=batchPrefix+$('sheetSource').value.match(/\/d\/([^/]+)/)[1]+':W45:43';
+const otherCycleKey=cycleKey.replace(/43$/,'9');
+const editBatch=(id,value)=>{
+const frame=document.querySelector('iframe'),input=frame.contentDocument.getElementById(id);
+input.value=value;input.dispatchEvent(new frame.contentWindow.Event('input'));
+};
+editBatch('zoomLeftNumber',190);
+editBatch('titleLeft','Titulo de prueba');
+editBatch('priceLeft',125);
+assert(localStorage.getItem(cycleKey).includes('Titulo de prueba'),'Guardar las ediciones por semana y ciclo');
+await bannerBatch.generate();
+const restored=document.querySelector('iframe').contentDocument;
+assert(restored.getElementById('zoomLeft').value==='190'&&restored.getElementById('titleLeft').value==='Titulo de prueba'&&restored.getElementById('priceLeft').value==='125','Restaurar ediciones al regenerar el ciclo');
+restored.getElementById('resetImageSettings0').click();
+await wait(()=>!restored.getElementById('imageLeft').disabled);
+assert(restored.getElementById('zoomLeft').value==='100'&&restored.getElementById('titleLeft').value==='Celular ZTE®'&&!localStorage.getItem(cycleKey),'Restablecer solo el producto y borrar su edicion');
+editBatch('zoomLeftNumber',175);
+localStorage.setItem(otherCycleKey,'{}');
+window.confirm=()=>true;
+$('clearBatchSettings').click();
+assert(!localStorage.getItem(cycleKey)&&localStorage.getItem(otherCycleKey)==='{}','Borrar solo el ciclo seleccionado');
+$('batchClearScope').value='all';$('clearBatchSettings').click();
+assert(!localStorage.getItem(otherCycleKey),'Borrar los ciclos de Masivo');
 $('sheetCycle').value='9';$('sheetCycle').dispatchEvent(new Event('change'));
+$('onlyNewBanners').click();
+assert(groupRows[1].dataset.state==='excluded'&&groupFormat(1,'desk').disabled&&!groupFormat(1,'desk').checked,'Deseleccionar los estados fuera del filtro');
+assert(groupRows[0].dataset.state==='ready'&&groupRows[2].dataset.state==='ready','Seleccionar Ingresado y Cambio en Morado');
+await bannerBatch.generate();
+assert(document.querySelectorAll('[role=tab]').length===2&&document.querySelectorAll('iframe').length===2&&$('status').textContent.includes('Fuera del filtro: 2'),'Generar solo los banners filtrados');
+$('sheetCycle').value='43';$('sheetCycle').dispatchEvent(new Event('change'));
+assert(groupRows[0].dataset.state==='ready'&&groupRows[1].dataset.state==='excluded','Aplicar el filtro al estado del ciclo de fin de semana');
+$('sheetCycle').value='9';$('sheetCycle').dispatchEvent(new Event('change'));
+$('onlyNewBanners').click();
+assert(groupFormat(1,'desk').checked&&!groupFormat(1,'desk').disabled,'Quitar el filtro recupera los formatos del resto');
 // Un concepto desconocido y uno vacío deben omitir sus grupos sin consultar productos.
 window.bannerCampaigns=[];
 await bannerBatch.generate();
@@ -180,10 +257,16 @@ class Handler(SimpleHTTPRequestHandler):
             content = json.dumps({'meta': {'uuid': request.path.rsplit('/', 1)[-1], 'slug': 'toma-tu-like' if request.path.endswith('40dd98db-cdc8-4d40-9950-a195bdbde8a5') else request.path.rsplit('/', 1)[-1], 'name': 'Campaña simulada'}, 'fields': {name: {'url': 'https://assets-v3.pcfactory.cl/uploads/fixture.svg'} for name in names}}).encode()
         elif request.path == '/api/products':
             ids = params.get('productsIds', [])
-            content = json.dumps([{'id': int(i), 'nombre': 'Producto ' + i, 'familia': {'nombre': 'Familia'}, 'marca': {'nombre': 'Marca'}, 'precio': {'efectivo': 100, 'referencia': 200}, 'imagenes': {'0': {'250': 'https://assets.pcfactory.cl/public/foto/fixture.svg'}}} for i in ids if i != '999']).encode()
+            content = json.dumps([{'id': int(i), 'nombre': 'Producto ' + i, 'familia': {'nombre': 'Smartphone'}, 'marca': {'nombre': 'ZTE'}, 'precio': {'efectivo': 100, 'referencia': 200}, 'imagenes': {'0': {'250': 'https://assets.pcfactory.cl/public/foto/fixture.svg'}}} for i in ids if i != '999']).encode()
         elif request.path == '/api/sheets':
             def group(ids): return {'cell': 'E9', 'campaignCell': 'E3', 'campaignConcept': 'nueva-campana' if len(ids)==2 else '  Tóma tu LIKE  ', 'ids': ids, 'value': '-'.join(ids), 'error': '', 'sheetPrices': [{'efectivo': 619990, 'referencia': 1029990}, {'efectivo': 799990, 'referencia': 1189990}][:len(ids)] if len(ids) < 3 else None}
-            content = json.dumps({'sheets': [{'name': 'W45', 'cycles': {'9': [group(['1']), group(['999']), group(['1', '2']), group(['1', '2', '3'])], '43': [group(['2']), {**group(['1']), 'campaignConcept': '', 'campaignCell': 'F37'}]}}]}).encode()
+            content = json.dumps({'sheets': [{'name': 'W45', 'cycles': {
+                '9': [{**group(['1']), 'sheetStatus': 'Ingresado', 'statusCell': 'E2'},
+                      {**group(['999']), 'sheetStatus': 'Ingresado HTML no requiere VB°'},
+                      {**group(['1', '2']), 'sheetStatus': '  Cambio en Morado  '},
+                      {**group(['1', '2', '3']), 'sheetStatus': 'Listo, con OK del PM'}],
+                '43': [{**group(['2']), 'sheetStatus': 'Cambio en Morado', 'statusCell': 'E36'},
+                       {**group(['1']), 'sheetStatus': '', 'campaignConcept': '', 'campaignCell': 'F37'}]}}]}).encode()
         elif request.path == '/custom.svg':
             mime = 'image/svg+xml'
             content = b'<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="white"/></svg>'
@@ -200,7 +283,10 @@ class Handler(SimpleHTTPRequestHandler):
             content = (ROOT / 'mvp.html').read_text(encoding='utf-8')
             content = re.sub(r'<link[^>]+https://fonts[^>]+>', '', content)
             content = content.replace('</select>', '<option value="obsolete">Cargando campaña 5...</option></select>', 1)
-            if request.path == '/test.html': content = content.replace('</body>', TEST + '</body>')
+            if request.path == '/test.html':
+                reset_settings = "<script>for(const key of Object.keys(localStorage)){if(key==='pcf-banners:individual-image-settings'||key.startsWith('pcf-banners:batch:'))localStorage.removeItem(key)}</script>"
+                content = content.replace('<script src="mvp-local.js', reset_settings + '<script src="mvp-local.js')
+                content = content.replace('</body>', TEST + '</body>')
             content = content.encode()
         elif request.path == '/mvp-local-generator.js':
             mime = 'text/javascript; charset=utf-8'

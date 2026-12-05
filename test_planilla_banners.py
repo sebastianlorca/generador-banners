@@ -120,9 +120,13 @@ class SheetsTests(TestCase):
             parse_week_rows('W45', {'9': b'<html>Login</html>'})
 
     def test_local_route_download_and_access_error(self):
+        from unittest.mock import Mock
         spec = importlib.util.spec_from_file_location('server', 'servidor-mvp.py')
         server = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(server)
+        token_path = patch.object(server.google_sheets_auth, 'token_path', return_value=Mock(is_file=lambda: False))
+        token_path.start()
+        self.addCleanup(token_path.stop)
         class Response(BytesIO):
             pass
         class Output:
@@ -135,7 +139,7 @@ class SheetsTests(TestCase):
             server.Handler.sheets(output, {'id': ['a' * 25], 'week': ['W45']})
             self.assertEqual(output.code, 200)
             self.assertEqual(json.loads(output.wfile.getvalue())['sheets'][0]['name'], 'W45')
-            self.assertEqual(request.call_count, 10)
+            self.assertEqual(request.call_count, 12)
             self.assertTrue(all('/gviz/tq?' in call.args[0].full_url and 'sheet=W45' in call.args[0].full_url for call in request.call_args_list))
         output.wfile = BytesIO()
         with patch.object(server, 'urlopen') as request:

@@ -1,15 +1,24 @@
 # Contexto: generador de banners e integración con Modyo
 
-Última actualización: 26 de noviembre de 2026.
+Última actualización: 5 de diciembre de 2026.
 
 ## Guía vigente para el generador local
 
 1. Ejecuta `iniciar-mvp.cmd`. Si el generador ya estaba abierto, recarga con **Ctrl+F5**. Si también se actualizó el servidor Python, reinícialo antes de recargar.
-2. Para **Individual**, selecciona la campaña y completa de uno a tres IDs. Para **Masivo**, conecta tu cuenta corporativa si la planilla es privada, elige la semana (W01–W52), pulsa **Cargar / actualizar semana** y selecciona el ciclo. Cada banner de Masivo toma su campaña de la planilla.
+2. Para **Individual**, selecciona la campaña y completa de uno a tres IDs. Para **Masivo**, conecta tu cuenta corporativa si la planilla es privada, elige la semana (W01–W52) y el ciclo, y pulsa **Cargar / actualizar semana**. Cada banner toma su campaña de la planilla. La carga consulta doce filas, incluyendo los estados de las filas 2 y 36.
 3. Desk, Mobile y Storie vienen seleccionados por defecto. En Masivo, la selección general se aplica a todos los grupos. Ajusta después los formatos de cada tarjeta. **Todos** actúa sobre esa tarjeta y muestra un estado intermedio cuando solo hay algunos formatos marcados.
 4. Para **omitir un banner en Masivo**, deja su tarjeta sin formatos. Puedes desmarcarlos uno a uno o marcar **Todos** y luego desmarcarlo. La tarjeta queda como **Sin formatos**. Al pulsar **Generar Banner**, los demás grupos siguen su curso. El grupo omitido queda fuera de las pestañas de resultados y el resumen indica cuántos se omitieron. Si todas las tarjetas quedan sin formatos, marca al menos un formato en algún banner para poder generar.
-5. Elige PNG o WebP para descargar. Si generaste Mobile, puedes cambiar **Portaprecios mobile** entre **Horizontal** (predeterminado) y **Vertical** antes o después de generar. En Masivo, el selector general actualiza las vistas Mobile ya generadas.
-6. En **Producto – Editar controles**, revisa **Imagen cargada** para identificar el origen de la foto. Puedes cambiar la opción, adjuntar una imagen personalizada o ajustar el fondo de catálogo. Los datos y la foto se comparten entre los formatos del producto. Usa los controles de cada formato para ajustar su zoom y posición.
+5. Para limitar el lote, activa **Solo nuevos o con cambios** junto al contador. Se incluyen los estados **Ingresado** y **Cambio en Morado**, leídos por columna desde la fila 2 en lunes a jueves o la 36 en viernes a domingo. Los demás quedan **Fuera del filtro**. Al desactivarlo se recuperan sus formatos seleccionados.
+6. Elige PNG o WebP y, en Edge o Chrome, usa **Elegir carpeta de salida** si quieres guardar las descargas en una carpeta específica. El navegador recuerda la carpeta al volver a abrir el generador. **Quitar carpeta** restablece las descargas habituales.
+7. En **Producto – Editar controles**, revisa **Imagen cargada**. La opción de fábrica es **0, foto original**, con la imagen 1 como alternativa. Puedes elegir otra foto, adjuntar un archivo o ajustar el fondo. El zoom y la posición se controlan por formato. En Mobile puedes alternar el portaprecio horizontal y vertical antes o después de generar.
+8. **Individual** conserva una configuración de imagen compartida para los productos nuevos. **Masivo** restaura las ediciones por planilla, semana, ciclo, banner y producto. Usa **Volver a ajustes por defecto** en el editor de un producto. En Masivo, **Borrar ajustes guardados** permite limpiar el ciclo seleccionado o todo Masivo.
+
+## Cambios locales del 5 de diciembre
+
+- La foto del producto se dibuja por encima del portaprecio en los siete formatos, incluidas las tres composiciones de Desk y ambas variantes de Mobile. Los descuentos de los portaprecios verticales se centran dentro de la pestaña verde.
+- El título automático usa **Celular** para la familia Smartphone y **Unidad** para Discos Internos o Discos Externos. Incluye SSD o HDD si aparece en la familia o en el nombre del producto, y conserva la marca.
+- Los ajustes de Individual y Masivo se guardan en `localStorage`. La carpeta de salida usa IndexedDB. El resumen de Masivo distingue **Ingresado** en morado oscuro y **Cambio en Morado** en lila claro, y agrupa los controles de Google, semana, ciclo y ajustes guardados.
+- Los cambios de la sesión están en el árbol de trabajo. El listado completo y el alcance de cada función están en [Nuevas funcionalidades](nuevas-funcionalidades.md). Las pruebas de lectura de planilla y OAuth simulado y la prueba de Edge con servicios simulados pasaron durante la sesión.
 
 ## Cambios locales registrados en Git del 19 al 26 de noviembre
 
@@ -22,6 +31,7 @@
 | 25 nov. · `02f1f23` | Los productos nuevos comienzan con la foto 2. Para cada opción de catálogo, el generador intenta primero la versión 1000 por el proxy local y luego la URL de 250 que entrega el catálogo para esa misma opción. Si la opción no se puede cargar, intenta la foto 1 en ese mismo orden. El catálogo valida el precio efectivo por separado y la carga de fotos maneja su propia disponibilidad. |
 | 26 nov. · `a642645` | **Imagen cargada** indica si se usó la versión 1000, la alternativa 250 o una imagen personalizada. El editor ordena primero los ajustes de imagen y fondo, luego la selección de foto y finalmente los textos y precios. Adjuntar un archivo selecciona la opción 11 y conserva sus blancos y transparencia. |
 | 26 nov. · `58fd939` | Masivo omite los grupos sin formatos, conserva el orden de los seleccionados y agrega las omisiones al resumen. El ciclo sigue requiriendo grupos con IDs válidos. La prueba de Edge con servicios simulados verifica que el banner omitido quede fuera de los resultados y que los demás continúen, incluso ante un error de catálogo en otro grupo. |
+| 26 nov. · `9c57f15` | La opción 0, foto original en versión 1000, pasa a ser la inicial para productos nuevos. Si no se puede cargar, se intenta la imagen 1. |
 
 Estos cambios corresponden al generador local. Sigue pendiente trasladar las mejoras al widget y validarlas en Modyo, asignar un SVG a Mini Tótem y retomar la prueba de publicación con Playwright descrita abajo.
 

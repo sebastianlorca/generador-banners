@@ -1,5 +1,14 @@
 #pcf-banner-mvp [hidden]{display:none!important}
-.batch-settings{display:grid;gap:14px;margin:18px 0}.batch-settings input,.batch-settings select{width:100%;box-sizing:border-box}.batch-settings button{justify-self:start}
+.batch-settings{display:grid;gap:14px;margin:18px 0}.batch-settings input:not([type=checkbox]),.batch-settings select{width:100%;box-sizing:border-box}.batch-settings button{justify-self:start}
+.batch-google-controls,.batch-google-actions,.batch-storage-controls{display:flex;flex-wrap:wrap;gap:8px 12px}
+.batch-google-controls{align-items:center}.batch-google-controls p{margin:0;color:var(--studio-muted);font-size:13px}
+.batch-sheet-fields{display:grid;grid-template-columns:minmax(112px,.65fr) minmax(200px,1.35fr) auto;align-items:end;gap:12px}
+.batch-storage-controls{align-items:end}.batch-storage-controls label{width:260px;max-width:100%}
+.batch-storage-controls [role=status]{align-self:center;font-size:13px;color:var(--studio-muted)}
+.batch-storage-controls [role=status]:empty{display:none}
+@media(max-width:720px){.batch-sheet-fields{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}.batch-sheet-fields button{grid-column:1/-1}}
+@media(max-width:420px){.batch-sheet-fields{grid-template-columns:minmax(0,1fr)}.batch-storage-controls label{width:100%}}
+.batch-summary-bar{display:flex;align-items:center;flex-wrap:wrap;gap:12px 16px}.batch-summary-bar #sheetStatus{margin:0}
 .batch-summary{max-height:580px;overflow:auto;padding:14px;background:#f3f5fa;border:1px solid #e2e7ef;border-radius:14px;display:grid;gap:14px;scrollbar-gutter:stable}.batch-summary p{margin:0}.batch-error{color:#ad2020}
 .batch-group{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:20px;text-align:left;background:#fff;border:1px solid #dce7e1;border-left:4px solid #008251;border-radius:12px;box-shadow:0 2px 6px #193e3206}
 .batch-group[data-state=review]{border-color:#e8d5ac;border-left-color:#b77a10}
@@ -7,8 +16,13 @@
 .batch-card-header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:#53665e;font-weight:500}
 .batch-card-badge{padding:5px 10px;border-radius:20px;background:#e7f5ec;color:#05613a;white-space:nowrap}
 .batch-group[data-state=review] .batch-card-badge{background:#fff1d5;color:#805409}
+.batch-group[data-state=excluded]{border-left-color:#9aa9a3}
+.batch-group[data-state=excluded] .batch-card-badge{background:#edf0ee;color:#46564e}
 #pcf-banner-mvp .batch-card-title{font-size:16px;line-height:1.5;font-weight:700;margin:3px 0 5px}
 .batch-card-cell{font-size:12px;color:#64736c;overflow-wrap:anywhere}
+.batch-sheet-status{display:inline-block;padding:3px 8px;border-radius:20px;font-weight:500}
+.batch-sheet-status[data-status="ingresado"]{background:#613883;color:#fff}
+.batch-sheet-status[data-status="cambio en morado"]{background:#f1e4fa;color:#5c2a75}
 .batch-card-warning{padding:10px 12px;background:#fff7e7;border-radius:8px;color:#805409;font-size:13px;line-height:1.5}
 .batch-card-products{font-size:13px;color:#53665e}
 #pcf-banner-mvp .batch-card-formats-title{padding-top:12px;margin-top:4px;border-top:1px solid #edf0ed;font-size:12px;font-weight:700;color:#53665e}
