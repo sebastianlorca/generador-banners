@@ -166,6 +166,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.auth_json({'connected': google_sheets_auth.token_path().is_file()})
         if request.path == '/api/sheets':
             return self.sheets(params)
+        if request.path == '/api/drive-image':
+            return self.drive_image(params)
         is_campaign_list = request.path == '/api/campaigns'
         is_campaign = is_campaign_list or request.path.startswith('/api/campaigns/')
         if request.path not in ('/api/products', '/api/image') and not is_campaign:
@@ -226,6 +228,26 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header('Content-Length', str(len(content)))
             self.end_headers()
             self.wfile.write(content)
+
+    def drive_image(self, params):
+        if self.headers.get('Host') != '127.0.0.1:8765' or self.headers.get('X-Banners-Action') != 'drive-image':
+            return self.auth_json({'error': 'Origen no permitido.'}, 403)
+        product_id = params.get('id', [''])[0]
+        if not re.fullmatch(r'[0-9]{1,20}', product_id):
+            return self.auth_json({'error': 'ID de producto no válido.'}, 400)
+        try:
+            creds = google_sheets_auth.credentials(google_sheets_auth.DRIVE_SCOPE) if google_sheets_auth.token_path().is_file() else None
+            content = google_sheets_auth.read_product_png(product_id, creds) if creds else None
+        except Exception:
+            return self.auth_json({'error': 'No se pudo leer la imagen en Google Drive.'}, 502)
+        if not content:
+            return self.auth_json({'error': 'PNG de Drive no disponible.'}, 404)
+        self.send_response(200)
+        self.send_header('Content-Type', 'image/png')
+        self.send_header('Content-Length', str(len(content)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(content)
 
 if __name__ == '__main__':
     import sys

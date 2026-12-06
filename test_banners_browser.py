@@ -5,6 +5,9 @@ import json
 import subprocess
 import threading
 import re
+import struct
+import tempfile
+import zlib
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
@@ -92,7 +95,9 @@ const cutout=first.getElementById('removeWhiteLeft');cutout.checked=false;cutout
 assert(second.getElementById('removeWhiteLeft').checked,'Recorte independiente entre banners');
 cutout.checked=true;cutout.dispatchEvent(new Event('change'));await wait(()=>!first.getElementById('imageLeft').disabled);
 const imageSource=first.getElementById('imageSourceLeft');
-assert(first.getElementById('imageLeft').value==='0'&&imageSource.textContent.includes('foto original'),'Foto original por defecto en Masivo');
+assert(first.getElementById('imageLeft').value==='0'&&first.getElementById('imageLeft').options[0].disabled&&imageSource.textContent.includes('foto original'),'Masivo selecciona la foto original y bloquea Drive cuando falta el PNG');
+const third=frames[2].contentDocument;
+assert(third.getElementById('imageThird').value==='-1'&&third.getElementById('imageSourceThird').textContent.includes('Google Drive'),'Masivo prioriza el PNG');
 assert(imageSource.textContent.includes('1000'),'Versi?n 1000 al generar');
 const custom=first.getElementById('customImageLeft'),image=first.getElementById('imageLeft');assert(custom.type==='file'&&custom.accept==='image/*','Selector de archivo personalizado');const customData=new frames[0].contentWindow.DataTransfer();customData.items.add(new frames[0].contentWindow.File([await(await fetch('/custom.svg')).blob()],'foto.svg',{type:'image/svg+xml'}));custom.files=customData.files;custom.dispatchEvent(new Event('change'));await wait(()=>!image.disabled);
 assert(image.value==='11'&&cutout.disabled,'Imagen personalizada sin controles de recorte');
@@ -140,8 +145,10 @@ $('selector-campana').selectedIndex=1;$('selector-campana').dispatchEvent(new Ev
 await wait(()=>bannerGenerator.snapshot().ready);
 const config=bannerGenerator.snapshot();Object.keys(config.formats).forEach(k=>config.formats[k]=true);
 const result=await bannerGenerator.run({...config,ids:['1','2','3']});assert(result.ok,'Generación individual con siete formatos');
-assert($('imageLeft').value==='0'&&$('imageSourceLeft').textContent.includes('foto original'),'Foto original por defecto en Individual');
-assert($('imageRight').value==='1','Foto 1 cuando falta la original');
+assert($('imageLeft').value==='0'&&$('imageLeft').options[0].disabled&&$('imageSourceLeft').textContent.includes('foto original'),'Individual selecciona la foto original y bloquea Drive cuando falta el PNG');
+assert($('imageRight').value==='1'&&$('imageRight').options[0].disabled&&$('imageSourceRight').textContent.includes('1000'),'Foto 1 cuando el PNG es inválido y falta la original');
+assert($('imageThird').value==='-1'&&$('imageSourceThird').textContent.includes('Google Drive'),'Individual prioriza el PNG');
+assert($('removeWhiteThird').disabled&&$('removeInteriorThird').disabled,'El PNG conserva blancos exteriores e interiores');
 assert(document.querySelectorAll('#individualResults canvas').length===19,'Canvas de siete formatos');
 assert($('titleLeft').value==='Celular ZTE®','Titulo individual convierte Smartphone a Celular y conserva la marca');
 assert($('downloadAll')&&!$('downloadAll').disabled,'Descarga masiva disponible en modo Individual');
@@ -187,6 +194,13 @@ $('resetImageSettings1').click();
 await wait(()=>!$('imageRight').disabled);
 assert($('zoomRight').value==='100'&&$('offsetRightXNumber').value==='0'&&$('offsetRightYNumber').value==='0'&&$('mobileZoomRight').value==='100'&&$('toleranceRight').value==='35'&&$('removeWhiteRight').checked,'Restaurar controles de imagen a sus valores por defecto');
 assert(localStorage.getItem('pcf-banners:individual-image-settings')===null,'Borrar los ajustes compartidos al restaurar');
+assert($('imageRight').value==='0'&&$('imageRight').options[0].disabled,'Drive sigue bloqueado mientras falta el archivo');
+const fetchImage=window.fetch;
+try{
+window.fetch=(url,...args)=>fetchImage(url==='/api/drive-image?id=4'?'/api/drive-image?id=3':url,...args);
+assert((await bannerGenerator.run({...config,ids:['3','4']})).ok,'Regenerar después de actualizar Drive');
+assert($('imageRight').value==='-1'&&!$('imageRight').options[0].disabled&&$('removeWhiteRight').disabled,'El PNG nuevo vuelve a activar y seleccionar Drive');
+}finally{window.fetch=fetchImage}
 $('sheetCycle').value='43';$('sheetCycle').dispatchEvent(new Event('change'));assert($('sheetSummary').children.length===2,'Segundo ciclo');
 assert($('sheetStatus').textContent.includes('1 listos · 1 por revisar')&&$('sheetSummary').children[1].querySelector('.batch-card-badge').textContent.includes('Sin campaña'),'Campaña pendiente visible en tarjeta y conteo');
 $('generationMode').value='massive';$('generationMode').dispatchEvent(new Event('change'));
@@ -267,6 +281,20 @@ class Handler(SimpleHTTPRequestHandler):
                       {**group(['1', '2', '3']), 'sheetStatus': 'Listo, con OK del PM'}],
                 '43': [{**group(['2']), 'sheetStatus': 'Cambio en Morado', 'statusCell': 'E36'},
                        {**group(['1']), 'sheetStatus': '', 'campaignConcept': '', 'campaignCell': 'F37'}]}}]}).encode()
+        elif request.path == '/api/drive-image':
+            mime = 'image/png'
+            product_id = params.get('id', [''])[0]
+            if product_id == '2':
+                content = b'invalid png'
+            elif product_id == '3':
+                def chunk(kind, data):
+                    return struct.pack('!I', len(data)) + kind + data + struct.pack('!I', zlib.crc32(kind + data))
+                content = (b'\x89PNG\r\n\x1a\n'
+                           + chunk(b'IHDR', struct.pack('!2I5B', 128, 128, 8, 6, 0, 0, 0))
+                           + chunk(b'IDAT', zlib.compress((b'\0' + b'\xff' * 512) * 128))
+                           + chunk(b'IEND', b''))
+            else:
+                return self.send_error(404)
         elif request.path == '/custom.svg':
             mime = 'image/svg+xml'
             content = b'<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="white"/></svg>'
@@ -309,9 +337,10 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == '__main__':
     server = ThreadingHTTPServer(('127.0.0.1', 8876), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    profile = tempfile.TemporaryDirectory(prefix='banners-edge-', ignore_cleanup_errors=True)
     try:
         edge = r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
-        browser = subprocess.Popen([edge, '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--disable-extensions', '--user-data-dir=' + str(ROOT / '.browser-test-profile-2'), '--remote-debugging-port=9223', 'http://127.0.0.1:8876/test.html'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        browser = subprocess.Popen([edge, '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--disable-extensions', '--user-data-dir=' + profile.name, '--remote-debugging-port=9223', 'http://127.0.0.1:8876/test.html'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         driver = r'''
         (async()=>{
         let page;for(let i=0;i<100;i++){try{page=(await(await fetch('http://127.0.0.1:9223/json')).json()).find(p=>p.url.includes('/test.html'));if(page)break}catch{}await new Promise(r=>setTimeout(r,100))}
@@ -330,5 +359,7 @@ if __name__ == '__main__':
         finally:
             if browser.poll() is None:
                 browser.terminate()
+                browser.wait(timeout=5)
     finally:
         server.shutdown()
+        profile.cleanup()

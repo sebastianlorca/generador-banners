@@ -1,6 +1,6 @@
 # Contexto: generador de banners e integración con Modyo
 
-Última actualización: 5 de diciembre de 2026.
+Última actualización: 6 de diciembre de 2026.
 
 ## Guía vigente para el generador local
 
@@ -10,15 +10,23 @@
 4. Para **omitir un banner en Masivo**, deja su tarjeta sin formatos. Puedes desmarcarlos uno a uno o marcar **Todos** y luego desmarcarlo. La tarjeta queda como **Sin formatos**. Al pulsar **Generar Banner**, los demás grupos siguen su curso. El grupo omitido queda fuera de las pestañas de resultados y el resumen indica cuántos se omitieron. Si todas las tarjetas quedan sin formatos, marca al menos un formato en algún banner para poder generar.
 5. Para limitar el lote, activa **Solo nuevos o con cambios** junto al contador. Se incluyen los estados **Ingresado** y **Cambio en Morado**, leídos por columna desde la fila 2 en lunes a jueves o la 36 en viernes a domingo. Los demás quedan **Fuera del filtro**. Al desactivarlo se recuperan sus formatos seleccionados.
 6. Elige PNG o WebP y, en Edge o Chrome, usa **Elegir carpeta de salida** si quieres guardar las descargas en una carpeta específica. El navegador recuerda la carpeta al volver a abrir el generador. **Quitar carpeta** restablece las descargas habituales.
-7. En **Producto – Editar controles**, revisa **Imagen cargada**. La opción de fábrica es **0, foto original**, con la imagen 1 como alternativa. Puedes elegir otra foto, adjuntar un archivo o ajustar el fondo. El zoom y la posición se controlan por formato. En Mobile puedes alternar el portaprecio horizontal y vertical antes o después de generar.
+7. En **Producto – Editar controles**, revisa **Imagen cargada**. La búsqueda predeterminada usa el PNG de Google Drive, la foto **0** del catálogo y luego la foto **1**, en ese orden. El selector marca la imagen que se cargó. Puedes elegir otra foto o adjuntar un archivo. Los controles de blancos se habilitan para las fotos del catálogo. El zoom y la posición se controlan por formato. En Mobile puedes alternar el portaprecio horizontal y vertical antes o después de generar.
 8. **Individual** conserva una configuración de imagen compartida para los productos nuevos. **Masivo** restaura las ediciones por planilla, semana, ciclo, banner y producto. Usa **Volver a ajustes por defecto** en el editor de un producto. En Masivo, **Borrar ajustes guardados** permite limpiar el ciclo seleccionado o todo Masivo.
+
+## Fotos de producto desde Google Drive (6 de diciembre de 2026)
+
+- **Individual** y **Masivo** buscan el archivo `<ID>.png` directamente en la carpeta privada **Master**. Por ejemplo, el producto 54314 usa `54314.png`. La búsqueda se limita a los PNG de esa carpeta.
+- Si falta el PNG o falla la descarga o la lectura, el selector marca la foto **0** o **1** que se cargó y deshabilita **Google Drive (PNG no disponible)**. Al volver a generar con la búsqueda predeterminada, vuelve a comprobar Drive. Si el archivo ya está disponible, lo habilita y selecciona. Las selecciones manuales guardadas se respetan. **Volver a ajustes por defecto** restablece la búsqueda predeterminada.
+- Los PNG de Drive conservan la transparencia y los blancos de fondo e interiores. Los controles de eliminación de blancos quedan deshabilitados mientras se usa el PNG.
+- Google Drive API está habilitada en el proyecto **Generador de banners** y el usuario confirmó la descarga manual de `54314.png` desde Master. Para probar el acceso desde el generador, reinicia `iniciar-mvp.cmd`, recarga con **Ctrl+F5** y vuelve a pulsar **Conectar con Google** en Masivo para autorizar la lectura de Drive. La misma autorización sirve en Individual.
+- Pasaron 12 pruebas de Python y la prueba de Edge con servicios simulados. Edge verificó la prioridad, la selección de la foto alternativa, el bloqueo de Drive y su reactivación al regenerar con el PNG disponible. Queda pendiente verificar **Imagen cargada: Google Drive (PNG)** con el producto 54314 y la cuenta corporativa en el generador.
 
 ## Cambios locales del 5 de diciembre
 
 - La foto del producto se dibuja por encima del portaprecio en los siete formatos, incluidas las tres composiciones de Desk y ambas variantes de Mobile. Los descuentos de los portaprecios verticales se centran dentro de la pestaña verde.
 - El título automático usa **Celular** para la familia Smartphone y **Unidad** para Discos Internos o Discos Externos. Incluye SSD o HDD si aparece en la familia o en el nombre del producto, y conserva la marca.
 - Los ajustes de Individual y Masivo se guardan en `localStorage`. La carpeta de salida usa IndexedDB. El resumen de Masivo distingue **Ingresado** en morado oscuro y **Cambio en Morado** en lila claro, y agrupa los controles de Google, semana, ciclo y ajustes guardados.
-- Los cambios de la sesión están en el árbol de trabajo. El listado completo y el alcance de cada función están en [Nuevas funcionalidades](nuevas-funcionalidades.md). Las pruebas de lectura de planilla y OAuth simulado y la prueba de Edge con servicios simulados pasaron durante la sesión.
+- Los cambios del 5 de diciembre quedaron registrados en el commit `5efa610`. El listado completo y el alcance de cada función están en [Nuevas funcionalidades](nuevas-funcionalidades.md). Las pruebas de lectura de planilla y OAuth simulado y la prueba de Edge con servicios simulados pasaron durante la sesión.
 
 ## Cambios locales registrados en Git del 19 al 26 de noviembre
 

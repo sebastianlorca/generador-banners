@@ -34,6 +34,7 @@ const title=brand?String(product.bannerTitle||'').replace(new RegExp('\\s*'+esca
 return title||product.familia?.nombre||'Producto';
 }
 const editorProductIds=[null,null,null];
+const automaticImage=-1;
 const settingsProductIds=[null,null,null];
 const cutoutFields=['removeWhite','removeInterior','tolerance'];
 const placementFields=['zoom','offsetX','offsetY',...['mobile','story','fhd','mini','horizontal','horizontal3840'].flatMap(format=>[format+'Zoom',format+'X',format+'Y'])];
@@ -67,7 +68,11 @@ if(input.type==='checkbox')input.checked=typeof value==='boolean'?value:input.de
 else input.value=Number.isInteger(value)&&value>=Number(input.min)&&value<=Number(input.max)?value:input.defaultValue;
 }
 const image=settings.image;
-$('image'+control).value=Number.isInteger(image)&&image>=0&&image<=10?image:0;
+const selector=$('image'+control);
+delete selector.dataset.retryDrive;
+selector.options[0].disabled=false;
+selector.options[0].textContent='Google Drive (PNG)';
+selector.value=Number.isInteger(image)&&image>=automaticImage&&image<=10?image:automaticImage;
 }
 const backgroundFields={1:'background1',2:'background',3:'background3'};
 const formatFields={desk:'formatDesk',mobile:'formatMobile',story:'formatStory',fhd:'formatFhd',mini:'formatMini',horizontal:'formatHorizontal',horizontal3840:'formatHorizontal3840'};
@@ -157,7 +162,7 @@ $(formats.desk?'deskControlsHost':'sharedControlsHost').append($('imageControls'
 for(const slot of slots){$('controls'+slot.index).hidden=false;$('controls'+slot.index).querySelector('.zoom-options').hidden=!formats.desk;for(const key of ['mobile','story','fhd','mini','horizontal','horizontal3840'])$(key+'Controls'+slot.index).hidden=!formats[key]}
 }
 function invalidate(){hideProductControls();lastScene=null;setDownloads(false);$('mobilePreviews').replaceChildren();$('mobileHint').hidden=true;$('storyPreviews').replaceChildren();$('storyHint').hidden=true;$('fhdPreviews').replaceChildren();$('miniPreviews').replaceChildren();$('horizontalPreviews').replaceChildren();$('horizontal3840Previews').replaceChildren()}
-function updateVersion(){const slots=selectedSlots(),count=slots.length;for(let i=0;i<3;i++){$('controls'+i).hidden=true;if(editorProductIds[i]!==$(slotIds[i]).value.trim()){editorProductIds[i]=null;if(window.bannerEmbedded||settingsProductIds[i]!==$(slotIds[i]).value.trim())$('image'+controlNames[i]).value='0';$('image'+controlNames[i]).disabled=true;$('customImage'+controlNames[i]).value='';$('customImage'+controlNames[i]).disabled=true;for(const field of ['title','name','price','reference']){const input=$(field+controlNames[i]);input.value='';input.disabled=true} $('discount'+controlNames[i]).textContent='Se completa al generar con el ID.';}restoreImageSettings(i,$(slotIds[i]).value.trim());}$('version').textContent=count?'Versión automática: '+count+' producto'+(count===1?'':'s')+'. Se usa el orden de los campos completados.':'Ingresa al menos un ID para elegir una versión.';invalidate();}
+function updateVersion(){const slots=selectedSlots(),count=slots.length;for(let i=0;i<3;i++){$('controls'+i).hidden=true;if(editorProductIds[i]!==$(slotIds[i]).value.trim()){editorProductIds[i]=null;if(window.bannerEmbedded||settingsProductIds[i]!==$(slotIds[i]).value.trim())$('image'+controlNames[i]).value=automaticImage;$('image'+controlNames[i]).disabled=true;$('customImage'+controlNames[i]).value='';$('customImage'+controlNames[i]).disabled=true;for(const field of ['title','name','price','reference']){const input=$(field+controlNames[i]);input.value='';input.disabled=true} $('discount'+controlNames[i]).textContent='Se completa al generar con el ID.';}restoreImageSettings(i,$(slotIds[i]).value.trim());}$('version').textContent=count?'Versión automática: '+count+' producto'+(count===1?'':'s')+'. Se usa el orden de los campos completados.':'Ingresa al menos un ID para elegir una versión.';invalidate();}
 
 function catalogEndpoint(){return '/api/products'}
 async function loadFonts(){await Promise.all(['400','500','700'].map(weight=>document.fonts.load(weight+' 20px Ubuntu')));if(!['400','500','700'].every(weight=>document.fonts.check(weight+' 20px Ubuntu')))throw new Error('No se pudo cargar Ubuntu. Revisa la conexión a Google Fonts y vuelve a generar el banner.')}
@@ -298,17 +303,35 @@ for(const field of ['title','name','price','reference','image','customImage'])$(
 }
 function editedProduct(p,index){const control=controlNames[index];const prices=['price','reference'].map(field=>{const input=$(field+control),value=Number(input.value);if(String(input.value).trim()===''||!Number.isSafeInteger(value)||value<0)throw new Error('Producto '+(index+1)+': ingresa precios enteros mayores o iguales a cero.');return value});const [price,reference]=prices,discount=calculatedDiscount(price,reference);$('discount'+control).textContent=discount?'Descuento calculado: '+discount+' %':'Sin descuento (el referencial debe ser mayor al precio).';return {...p,bannerTitle:$('title'+control).value,nombre:$('name'+control).value,precio:{...p.precio,efectivo:price,referencia:reference,descuento:discount}}}
 function imageOptions(index){const name=controlNames[index];return {removeWhite:$('removeWhite'+name).checked,tolerance:Number($('tolerance'+name).value),removeInterior:$('removeInterior'+name).checked}}
-function syncCutoutControls(){for(let index=0;index<3;index++){const name=controlNames[index],disabled=busy||editorProductIds[index]===null,custom=$('image'+name).value==='11';$('removeWhite'+name).disabled=disabled||custom;$('removeInterior'+name).disabled=disabled||custom||!$('removeWhite'+name).checked;$('tolerance'+name).disabled=disabled||custom||!$('removeWhite'+name).checked}}
-function showImageSource(index,source){
-const status=$('imageSource'+controlNames[index]);
+function syncCutoutControls(){
+for(let index=0;index<3;index++){
+const name=controlNames[index],disabled=busy||editorProductIds[index]===null||$('imageSource'+name).dataset.preservePixels==='true';
+const white=$('removeWhite'+name);
+white.disabled=disabled;
+$('removeInterior'+name).disabled=disabled||!white.checked;
+$('tolerance'+name).disabled=disabled||!white.checked;
+}
+}
+function showImageSource(index,{source,selection,preservePixels=false,driveAvailable}){
+const name=controlNames[index],selector=$('image'+name),status=$('imageSource'+name);
+if(driveAvailable!==undefined){
+selector.options[0].disabled=!driveAvailable;
+selector.options[0].textContent=driveAvailable?'Google Drive (PNG)':'Google Drive (PNG no disponible)';
+if(driveAvailable)delete selector.dataset.retryDrive;
+else selector.dataset.retryDrive='true';
+}
+selector.value=String(selection);
 status.textContent='Imagen cargada: '+source+'.';
+status.dataset.preservePixels=String(preservePixels);
 }
 async function loadProductImage(p,selection,options,customFile=null){
-async function prepare(url,label,custom=false){
+async function prepare(url,label,preservePixels=false){
 const image=await loadImage(url,label);
 // Check pixel access before drawing a custom image into either preview.
 const probe=document.createElement('canvas');probe.width=1;probe.height=1;const context=probe.getContext('2d');context.drawImage(image,0,0,1,1);context.getImageData(0,0,1,1);
-return !custom&&options.removeWhite?removeWhiteBackground(image,options.tolerance,options.removeInterior):image;
+if(preservePixels||!options.removeWhite)return image;
+if(!Number.isFinite(options.tolerance)||options.tolerance<5||options.tolerance>90)throw new Error('La intensidad debe estar entre 5 y 90.');
+return removeWhiteBackground(image,options.tolerance,options.removeInterior);
 }
 async function attempt(number){
 const label='la imagen '+number+' del producto '+p.id;
@@ -324,9 +347,23 @@ if(!catalogUrl)throw error;
 return {image:await prepare(productImageUrl(catalogUrl),label),source:'cat\u00e1logo, versi\u00f3n 250 (alternativa)'};
 }
 }
+if(selection===automaticImage){
+let url;
+try{
+const response=await fetch('/api/drive-image?id='+encodeURIComponent(p.id),{
+headers:{'X-Banners-Action':'drive-image'},signal:AbortSignal.timeout(12000)
+});
+if(!response.ok||response.headers.get('Content-Type')!=='image/png')throw new Error('PNG de Drive no disponible');
+url=URL.createObjectURL(await response.blob());
+return {image:await prepare(url,'el PNG de Google Drive',true),source:'Google Drive (PNG)',selection,preservePixels:true,driveAvailable:true};
+}catch{
+try{return {...await attempt(0),selection:0,driveAvailable:false}}
+catch{return {...await attempt(1),selection:1,driveAvailable:false}}
+}finally{if(url)URL.revokeObjectURL(url)}
+}
 if(selection===11){
 let source;
-try{if(!customFile)throw new Error('Adjunta una imagen');source=URL.createObjectURL(customFile);return {image:await prepare(source,'la imagen personalizada',true),source:'personalizada',selection,fallback:false}}
+try{if(!customFile)throw new Error('Adjunta una imagen');source=URL.createObjectURL(customFile);return {image:await prepare(source,'la imagen personalizada',true),source:'personalizada',selection,preservePixels:true}}
 catch{return {...await attempt(1),selection:1,fallback:true}}
 finally{if(source)URL.revokeObjectURL(source)}
 }
@@ -341,11 +378,10 @@ status('Cargando imagen del producto...');
 syncCutoutControls();
 try{
 const options=imageOptions(index);
-if(!Number.isFinite(options.tolerance)||options.tolerance<5||options.tolerance>90)throw new Error('La intensidad debe estar entre 5 y 90.');
 const result=await loadProductImage(scene.products[position],Number(selector.value),options,$('customImage'+controlNames[index]).files[0]);
 if(lastScene!==scene)return;
-scene.renderedImages[position]=result.image;scene.imageSelections[position]=result.selection;selector.value=String(result.selection);
-showImageSource(index,result.source);
+scene.renderedImages[position]=result.image;scene.imageSelections[position]=result.selection;
+showImageSource(index,result);
 renderScene(scene);await Promise.all(sceneCanvases(scene).map(exportBlob));
 if(lastScene!==scene)return;
 setDownloads(true);status(result.fallback?'La imagen elegida no existe o no se pudo cargar. Se muestra la imagen '+result.selection+' del dropdown.':'Imagen actualizada en escritorio, mobile, stories y Pantalla FHD.');
@@ -555,7 +591,7 @@ if(scene.formats.mobile)renderMobile(scene,edited);if(scene.formats.story)render
 for(let i=0;i<3;i++){
 const name=controlNames[i],group=document.createElement('details');group.id='controls'+i;group.hidden=true;
 group.innerHTML='<summary>Producto '+(i+1)+' - Editar controles</summary><div class="zoom-options">'+[['zoom'+name,'Zoom (%)',50,250,100],['offset'+name+'X','Eje X (px)',-500,500,0],['offset'+name+'Y','Eje Y (px)',-500,500,0],['mobileZoom'+name,'Mobile: Zoom (%)',50,250,100],['mobileX'+name,'Mobile: Eje X (px)',-150,150,0],['mobileY'+name,'Mobile: Eje Y (px)',-150,150,0]].map(([id,label,min,max,value])=>'<label>'+label+'<div class="zoom-row"><input id="'+id+'" type="range" min="'+min+'" max="'+max+'" value="'+value+'"><input id="'+id+'Number" type="number" min="'+min+'" max="'+max+'" value="'+value+'" step="1" aria-label="'+label+' producto '+(i+1)+'"></div></label>').join('')+'</div>'+
-'<div class="image-choice"><label>Imagen del producto<select id="image'+name+'" disabled>'+Array.from({length:11},(_,index)=>'<option value="'+index+'"'+(index===0?' selected':'')+'>'+index+'</option>').join('')+'<option value="11">11 - Personalizada</option></select></label><label>Imagen personalizada<input id="customImage'+name+'" type="file" accept="image/*" disabled></label><small id="imageSource'+name+'" role="status"></small><small>Opci&oacute;n 0: foto original. Opciones 1 a 10: fotos del cat&aacute;logo. Adjunta una imagen para seleccionar autom&aacute;ticamente la opci&oacute;n 11. El archivo se usa en este navegador. Si falta o no se puede abrir, se usa la imagen 1.</small></div>'+
+'<div class="image-choice"><label>Imagen del producto<select id="image'+name+'" disabled><option value="-1" selected>Google Drive (PNG)</option>'+Array.from({length:11},(_,index)=>'<option value="'+index+'">'+index+'</option>').join('')+'<option value="11">11 - Personalizada</option></select></label><label>Imagen personalizada<input id="customImage'+name+'" type="file" accept="image/*" disabled></label><small id="imageSource'+name+'" role="status"></small><small>Si el PNG de Drive no est&aacute; disponible, se usa la foto 0 o la 1. Al volver a generar, se comprueba Drive otra vez. Opci&oacute;n 0: foto original. Opciones 1 a 10: fotos del cat&aacute;logo. Adjunta una imagen para seleccionar autom&aacute;ticamente la opci&oacute;n 11. El archivo se usa en este navegador. Si falta o no se puede abrir, se usa la imagen 1.</small></div>'+
 '<div class="text-fields"><label>Título principal<input id="title'+name+'" type="text" disabled></label><label>Nombre del producto<input id="name'+name+'" type="text" disabled></label><label>Precio ($)<input id="price'+name+'" type="number" min="0" step="1" required disabled></label><label>Precio referencial ($)<input id="reference'+name+'" type="number" min="0" step="1" required disabled></label><small id="discount'+name+'">Se completa al generar con el ID.</small></div>';
 const mobileGroup=document.createElement('details');mobileGroup.id='mobileControls'+i;mobileGroup.hidden=true;
 mobileGroup.innerHTML='<summary>Ajustar imagen mobile</summary><div class="zoom-options"></div>';
@@ -595,11 +631,16 @@ if(input.type==='checkbox'||input.validity.valid&&Number.isInteger(value))savePr
 syncCutoutControls();changeProductImage(i);
 });
 $('image'+name).addEventListener('change',()=>{
-const image=Number($('image'+name).value);
-if(image>=0&&image<=10)saveProductSetting(i,'image',image);
+const selector=$('image'+name),image=Number(selector.value);
+delete selector.dataset.retryDrive;
+if(image>=automaticImage&&image<=10)saveProductSetting(i,'image',image);
 changeProductImage(i);
 });
-$('customImage'+name).addEventListener('change',()=>{if($('customImage'+name).files.length)$('image'+name).value='11';if($('image'+name).value==='11')changeProductImage(i)});
+$('customImage'+name).addEventListener('change',()=>{
+const selector=$('image'+name);
+if($('customImage'+name).files.length){delete selector.dataset.retryDrive;selector.value='11'}
+if(selector.value==='11')changeProductImage(i);
+});
 for(const field of ['title','name','price','reference'])$(field+name).addEventListener('input',event=>{
 if(batchSettings){
 const input=event.target;
@@ -626,14 +667,17 @@ status('Consultando productos y cargando los formatos seleccionados...');
 textColors=readTextColors();const ids=slots.map(slot=>slot.id);await Promise.all([loadFonts(),loadPricePlates()]);
 const [bg,products,mobileBg,storyBg,fhdBg,miniBg,horizontalBg,horizontal3840Bg]=await Promise.all([formats.desk?loadBackground(ids.length):null,getProducts(ids),formats.mobile?loadMobileBackground():null,formats.story?loadStoryBackground():null,formats.fhd?loadFhdBackground():null,formats.mini?loadMiniBackground():null,formats.horizontal?loadHorizontalBackground():null,formats.horizontal3840?loadHorizontal3840Background():null]);
 const options=slots.map(slot=>imageOptions(slot.index));
-if(options.some(option=>!Number.isFinite(option.tolerance)||option.tolerance<5||option.tolerance>90))throw new Error('La intensidad debe estar entre 5 y 90.');
-const results=await Promise.all(products.map((p,i)=>loadProductImage(p,Number($('image'+controlNames[slots[i].index]).value),options[i],$('customImage'+controlNames[slots[i].index]).files[0])));
+const results=await Promise.all(products.map((product,i)=>{
+const name=controlNames[slots[i].index],selector=$('image'+name);
+const selection=selector.dataset.retryDrive?automaticImage:Number(selector.value);
+return loadProductImage(product,selection,options[i],$('customImage'+name).files[0]);
+}));
 const renderedImages=results.map(result=>result.image),imageSelections=results.map(result=>result.selection);
-results.forEach((result,i)=>{$('image'+controlNames[slots[i].index]).value=String(result.selection)});populateEditors(products,slots);
+populateEditors(products,slots);
 const scene={bg,products,mobileBg,storyBg,fhdBg,miniBg,horizontalBg,horizontal3840Bg,renderedImages,slots,imageSelections,imageOptions:options,formats};
 renderScene(scene);await Promise.all(sceneCanvases(scene).map(exportBlob));
 if(formats.desk)for(const p of products){const line=document.createElement('span');line.textContent=p.id+' \u00b7 '+p.nombre;$('products').append(line)}
-results.forEach((result,i)=>showImageSource(slots[i].index,result.source));
+results.forEach((result,i)=>showImageSource(slots[i].index,result));
 lastScene=scene;showProductControls(slots,formats);setDownloads(true);
 const labels={desk:'Desk',mobile:'Mobile',story:'Storie',fhd:'FHD',mini:'Mini Totem',horizontal:'Horizontal 5760',horizontal3840:'Horizontal 3840'};
 status((results.some(result=>result.fallback)?'Una imagen no estaba disponible; se usa la imagen 1. ':'')+'Generados: '+Object.keys(formats).filter(key=>formats[key]).map(key=>labels[key]).join(', ')+'.'+(formats.desk&&(bg.width!==1920||bg.height!==525)?' El fondo Desk se ajusto a 1920 x 525 px.':''));

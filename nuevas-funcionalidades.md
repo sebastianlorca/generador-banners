@@ -1,6 +1,13 @@
 # Nuevas funcionalidades del generador local
 
-5 de diciembre de 2026.
+Última actualización: 6 de diciembre de 2026.
+
+## Fotos de producto desde Google Drive
+
+- **Drive primero en Individual y Masivo.** El generador busca el PNG con el ID del producto en la carpeta **Master**, por ejemplo `54314.png`. Si el archivo falta o falla su carga, prueba la foto **0** del catálogo y luego la **1**.
+- **El selector muestra la imagen cargada.** Si se usa una foto del catálogo como alternativa, queda seleccionada y **Google Drive (PNG no disponible)** se deshabilita. Al regenerar con la búsqueda predeterminada, el generador comprueba Drive otra vez y activa el PNG si ya está disponible. Las selecciones manuales guardadas se respetan.
+- **PNG con transparencia y blancos originales.** Al usar un PNG de Drive, se deshabilitan los controles de eliminación de blancos de fondo e interiores.
+- **Una conexión para ambos modos.** Reinicia `iniciar-mvp.cmd`, recarga con **Ctrl+F5** y vuelve a pulsar **Conectar con Google** en Masivo para autorizar la lectura de Drive. En los controles del producto, **Imagen cargada** indica qué fuente se usó.
 
 ## Generación masiva
 

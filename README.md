@@ -22,11 +22,17 @@ $env:BANNERS_GOOGLE_CLIENT = 'C:\ruta\fuera-del-proyecto\credentials.json'
 python servidor-mvp.py --open
 ```
 
-En **Masivo desde Google Sheets**, pulsa **Conectar con Google** y completa la autorización en el navegador con una cuenta que tenga acceso a la planilla. Después carga la semana. La conexión solicita solo lectura de Sheets; puede leer las planillas accesibles a esa cuenta, aunque el generador consulta únicamente el ID introducido.
+En **Masivo desde Google Sheets**, pulsa **Conectar con Google** y completa la autorización en el navegador con una cuenta que tenga acceso a la planilla. Después carga la semana. La conexión solicita permisos de lectura de Sheets y Drive. Para Sheets, el generador consulta el ID introducido.
 
 Cada integrante autoriza su cuenta en su equipo. El token se guarda en `%LOCALAPPDATA%\PCFactoryBanners\google-token.json`, fuera de la carpeta servida por HTTP. No compartas ni subas ese token a Git. **Desconectar Google** elimina la autorización guardada localmente; para revocar también el permiso en Google, retira el acceso desde la configuración de seguridad de tu cuenta.
 
 Sin una cuenta conectada se conserva la lectura anónima para planillas compartidas mediante enlace. Con una cuenta conectada se utiliza Google Sheets API, sin volver silenciosamente al acceso anónimo si falla la autorización.
+
+### Fotos de producto desde Google Drive
+
+Habilita Google Drive API en el mismo proyecto de Google Cloud que usa Sheets. En **Masivo desde Google Sheets**, pulsa **Conectar con Google** de nuevo, usa una cuenta con acceso de descarga a la carpeta **Master** y autoriza la lectura de Drive. Esa conexión también sirve en **Individual**. El permiso de Drive permite leer archivos accesibles a la cuenta. El generador busca las fotos en la carpeta Master configurada.
+
+El generador busca primero el PNG con el ID exacto del producto, como `54314.png`. Si falta o no se puede cargar, deshabilita **Google Drive** en el selector y marca la foto 0 o 1 del catálogo que haya cargado. Al volver a generar, comprueba Drive otra vez. Los PNG de Drive conservan sus blancos y transparencia. Las selecciones manuales guardadas se respetan. Usa **Volver a ajustes por defecto** para restaurar la búsqueda de Drive.
 
 ## Iniciar en local
 
@@ -155,7 +161,7 @@ Con la configuración OAuth preparada según la sección de requisitos, pulsa **
 
 ![Botón Conectar con Google](docs/imagenes/15-conectar-google.png)
 
-Se abrirá Google para iniciar sesión y autorizar a **Generador de banners PC Factory**. Revisa el permiso y continúa: se solicita lectura de las hojas de cálculo accesibles a tu cuenta. Esto permite leer la planilla privada sin publicarla.
+Se abrirá Google para iniciar sesión y autorizar a **Generador de banners PC Factory**. Revisa los permisos de lectura de Sheets y Drive y continúa. Esto permite leer la planilla y las fotos de producto con tu cuenta.
 
 ![Pantalla de consentimiento de Google con permiso para ver hojas de cálculo](docs/imagenes/16-consentimiento-google.png)
 

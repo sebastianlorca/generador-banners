@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 import google_sheets_auth as auth
 from planilla_banners import parse_week_rows
 
@@ -51,6 +51,28 @@ class GoogleRowsTests(unittest.TestCase):
         response.json.return_value = {'valueRanges': []}
         with self.assertRaisesRegex(ValueError, 'todas las filas'):
             self.read(response)
+
+
+class GoogleDriveTests(unittest.TestCase):
+    def test_exact_png_in_master_is_downloaded(self):
+        session = MagicMock()
+        listing = session.get.return_value.__enter__.return_value
+        listing.json.side_effect = [
+            {'files': [], 'nextPageToken': 'next'},
+            {'files': [{'id': 'png-file', 'name': '54314.png'}]},
+        ]
+        png = b'\x89PNG\r\n\x1a\n'
+        listing.iter_content.return_value = [png[:4], png[4:]]
+        factory = MagicMock()
+        factory.return_value.__enter__.return_value = session
+        with patch.object(auth, 'libraries', return_value=(None, None, factory, None)):
+            self.assertEqual(auth.read_product_png('54314', Mock()), png)
+        first, second, download = session.get.call_args_list
+        self.assertIn(f"'{auth.DRIVE_FOLDER}' in parents", first.kwargs['params']['q'])
+        self.assertIn("name = '54314.png' and mimeType = 'image/png'", first.kwargs['params']['q'])
+        self.assertEqual(second.kwargs['params']['pageToken'], 'next')
+        self.assertTrue(download.args[0].endswith('/png-file'))
+        self.assertEqual(download.kwargs['params']['alt'], 'media')
 
 
 if __name__ == '__main__':
