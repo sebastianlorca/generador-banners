@@ -34,6 +34,10 @@ Habilita Google Drive API en el mismo proyecto de Google Cloud que usa Sheets. E
 
 El generador busca primero el PNG con el ID exacto del producto, como `54314.png`. Si falta o no se puede cargar, deshabilita **Google Drive** en el selector y marca la foto 0 o 1 del catálogo que haya cargado. Al volver a generar, comprueba Drive otra vez. Los PNG de Drive conservan sus blancos y transparencia. Las selecciones manuales guardadas se respetan. Usa **Volver a ajustes por defecto** para restaurar la búsqueda de Drive.
 
+En otro equipo, clona el repositorio o actualízalo con `git pull`. Si es la primera instalación, instala las dependencias y copia el JSON del cliente OAuth de escritorio a `%LOCALAPPDATA%\PCFactoryBanners\credentials.json`. Ejecuta `iniciar-mvp.cmd` y pulsa **Conectar con Google** en Masivo con una cuenta que pueda descargar archivos de **Master**. Si el generador ya estaba abierto, reinicia el servidor y recarga con **Ctrl+F5**.
+
+Para comprobar la conexión, genera el producto **54314** en Individual y abre sus controles. El indicador debería mostrar **Imagen cargada: Google Drive (PNG)**. Mientras uses un PNG de Drive, los controles para eliminar blancos de fondo e interiores quedan deshabilitados.
+
 ## Iniciar en local
 
 1. Abre la carpeta del proyecto.
@@ -112,6 +116,8 @@ Para usar tu propia imagen, pulsa **Seleccionar archivo** en **Imagen personaliz
 
 La imagen elegida, los textos y los precios se comparten con los demás formatos generados del mismo producto. Ajusta el zoom y la posición en los controles de cada formato si necesitas mejorar el encuadre.
 
+En Mobile puedes alternar entre portaprecio **horizontal** y **vertical** antes o después de generar. El cambio actualiza la vista previa y la descarga.
+
 ![La imagen personalizada reflejada en Mobile y otras piezas generadas](docs/imagenes/11-imagen-en-formatos.png)
 
 ### 6. Descargar las piezas
@@ -121,6 +127,8 @@ Pulsa **Descargar todos los formatos** para descargar las piezas generadas del b
 ![Botón Descargar todos los formatos](docs/imagenes/12-descargar-todos.png)
 
 También puedes usar el botón de una pieza para descargar únicamente esa imagen. La extensión depende del selector PNG/WebP.
+
+En Edge y Chrome, **Elegir carpeta de salida** permite guardar las descargas individuales y por grupo directamente en la carpeta elegida, en ambos modos. El navegador recuerda la carpeta al reabrir el generador y puede volver a pedir permiso de escritura. Si ya existe un archivo con el mismo nombre, agrega un sufijo como `(2)`. Pulsa **Quitar carpeta** para volver a las descargas habituales.
 
 ![Botón de descarga individual debajo de una pieza Mobile](docs/imagenes/13-descarga-individual.png)
 
@@ -140,10 +148,12 @@ Desk reúne los productos en una composición simple, doble o triple. Los otros 
 
 - Los textos y precios se comparten entre los formatos del mismo producto; los controles de zoom y posición permiten ajustar cada formato.
 - El título inicial se construye con familia y marca. Para determinadas familias también reconoce características del nombre, como IdeaPad, Gamer, Portátil o Curvo.
+- Los productos de la familia Smartphone usan **Celular** en el título. Discos Internos y Discos Externos usan **Unidad**, con SSD o HDD cuando el catálogo lo indica. El título conserva la marca.
 - El descuento se calcula a partir del precio efectivo y el referencial. Solo aparece cuando el referencial es mayor que el efectivo y mayor que cero.
 - Puedes alternar las imágenes del catálogo o adjuntar una imagen propia. Adjuntar un archivo selecciona automáticamente la opción **11** y conserva sus blancos y transparencia.
 - El adjunto se procesa en el navegador: no se sube a Modyo ni se guarda al recargar. Cambiar el ID del producto limpia el adjunto; si el archivo no se puede decodificar, se vuelve a la imagen 1.
 - Al regenerar el mismo ID se conservan los textos y precios editados durante la sesión.
+- En Individual, los productos nuevos recuperan la última configuración guardada de zoom, posición por formato, foto de catálogo y eliminación de blancos. **Volver a ajustes por defecto** restablece la imagen del producto abierto y borra esa configuración compartida para las próximas cargas.
 
 Puedes hacer clic en una vista previa, o clic derecho → **Abrir enlace en una pestaña nueva**, para verla como imagen. Estos enlaces Blob son temporales y no sirven como URLs públicas permanentes.
 
@@ -220,6 +230,12 @@ Cuando la planilla contiene precios válidos para un grupo, se aplican inicialme
 
 Activa **Solo nuevos o con cambios** para generar únicamente los grupos con estado **Ingresado** o **Cambio en Morado**. El estado se lee de la fila 2 para lunes a jueves y de la fila 36 para viernes a domingo. Al quitar el filtro se recupera la selección de formatos de los grupos excluidos.
 
+Cada tarjeta muestra el estado y su celda de origen. **Ingresado** aparece en morado oscuro y **Cambio en Morado** en lila claro. El contador indica cuántos grupos quedan fuera del filtro. Los controles de Google se agrupan con el estado de conexión. En pantallas amplias, semana, ciclo y carga comparten una fila.
+
+El navegador guarda las ediciones de Masivo por planilla, semana, ciclo, banner y producto. Al volver al mismo grupo se recuperan el zoom, la posición por formato, la eliminación de blancos, la foto del catálogo, el título, el nombre y los precios. También se recuerda si el banner usa precios de planilla o de catálogo. Las imágenes adjuntas quedan en la sesión.
+
+**Volver a ajustes por defecto** restaura el producto abierto con los precios de la fuente activa. **Borrar ajustes guardados** permite limpiar el ciclo seleccionado o todos los ciclos de Masivo, con confirmación.
+
 La carga obtiene doce filas de la semana seleccionada, sin descargar el Excel completo: con OAuth utiliza una consulta agrupada a Sheets API; sin conexión utiliza consultas públicas en paralelo. Puede tardar: el servidor espera hasta 120 segundos por consulta y el navegador hasta 150 segundos. Cambiar de semana limpia el lote y requiere cargarla de nuevo.
 
 Este modo depende de la estructura de la planilla del proyecto; no importa automáticamente cualquier tabla de Google Sheets. Para una planilla privada utiliza la conexión Google descrita arriba.
@@ -237,6 +253,8 @@ Este modo depende de la estructura de la planilla del proyecto; no importa autom
 | Horizontal 3840 | 3840 × 1080 px | Por producto |
 
 Las descargas usan PNG sin pérdida o WebP con calidad del 90 %. Solo se generan los formatos seleccionados.
+
+La foto del producto se dibuja por encima del portaprecio en todos los formatos, incluidas las tres composiciones de Desk y ambas variantes de Mobile. El porcentaje de descuento se centra en la pestaña verde de los portaprecios verticales de Desk simple, Mobile vertical, FHD y Horizontal 3840.
 
 ## Cómo funciona
 
