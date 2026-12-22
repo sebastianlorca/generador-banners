@@ -34,7 +34,7 @@ def parse_workbook(content):
         result = []
         for sheet in ET.fromstring(archive.read('xl/workbook.xml')).findall('s:sheets/s:sheet', NS):
             name = sheet.attrib['name']
-            if not re.fullmatch(r'W(?:0[1-9]|[1-4][0-9]|5[0-2])', name):
+            if not re.fullmatch(r'W(?:0[1-9]|[1-4][0-9]|5[0-3])', name):
                 continue
             target = relations[sheet.attrib[RID]]
             path = posixpath.normpath(target.lstrip('/') if target.startswith('/') else 'xl/' + target)

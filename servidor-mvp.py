@@ -98,8 +98,8 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             if not re.fullmatch(r'[A-Za-z0-9_-]{20,100}', spreadsheet):
                 raise ValueError('ID de Google Sheets no válido.')
-            if not re.fullmatch(r'W(?:0[1-9]|[1-4][0-9]|5[0-2])', week):
-                raise ValueError('Selecciona una hoja entre W01 y W52. Si el servidor es antiguo, reinícialo y recarga con Ctrl+F5.')
+            if not re.fullmatch(r'W(?:0[1-9]|[1-4][0-9]|5[0-3])', week):
+                raise ValueError('Selecciona una hoja entre W01 y W53. Si el servidor es antiguo, reinícialo y recarga con Ctrl+F5.')
             def read_row(number):
                 query = urlencode({'sheet': week, 'headers': 0, 'tqx': 'out:csv', 'range': number + ':' + number})
                 target = 'https://docs.google.com/spreadsheets/d/' + spreadsheet + '/gviz/tq?' + query

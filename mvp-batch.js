@@ -100,7 +100,7 @@ finally{buttons.forEach(item=>item.disabled=false)}
 }
 googleControls.append(googleActions,googleStatus);settings.prepend(googleControls);
 fetch('/api/google/status',{cache:'no-store'}).then(response=>response.ok?response.json():null).then(data=>{if(data)googleStatus.textContent=data.connected?'Google conectado en este equipo.':'Conecta con Google para leer una planilla privada.'}).catch(()=>{});
-for(let week=1;week<=52;week++){const name='W'+String(week).padStart(2,'0');$('sheetWeek').add(new Option(name,name))}
+for(let week=1;week<=53;week++){const name='W'+String(week).padStart(2,'0');$('sheetWeek').add(new Option(name,name))}
 const results=document.createElement('div');results.id='individualResults';
 let node=$('form').nextSibling;
 while(node){const next=node.nextSibling;results.append(node);node=next}

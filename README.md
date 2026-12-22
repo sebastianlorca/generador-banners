@@ -181,7 +181,7 @@ Cuando aparezca **The authentication flow has completed. You may close this wind
 
 ### 3. Elegir la planilla, la semana y el ciclo
 
-Revisa el campo **Enlace o ID de Google Sheets**: puedes usar la planilla precargada o reemplazarla por otra compatible. Selecciona una semana de **W01 a W52** y pulsa **Cargar / actualizar semana**. La hoja debe existir con ese nombre; el `gid` del enlace no reemplaza la selección semanal.
+Revisa el campo **Enlace o ID de Google Sheets**: puedes usar la planilla precargada o reemplazarla por otra compatible. Selecciona una semana de **W01 a W53** y pulsa **Cargar / actualizar semana**. La hoja debe existir con ese nombre; el `gid` del enlace no reemplaza la selección semanal.
 
 ![Selector de semana W46 y botón Cargar / actualizar semana](docs/imagenes/18-semana.png)
 
@@ -215,7 +215,7 @@ Dentro de cada grupo puedes revisar las piezas y usar los mismos controles de ed
 
 1. Selecciona **Masivo desde Google Sheets**.
 2. Usa el enlace precargado o introduce el enlace o ID de una planilla compatible.
-3. Elige la hoja semanal, de **W01 a W52**, antes de pulsar **Cargar / actualizar semana**.
+3. Elige la hoja semanal, de **W01 a W53**, antes de pulsar **Cargar / actualizar semana**.
 4. Selecciona el ciclo:
    - **Lunes a jueves**, con referencia en la fila 9.
    - **Viernes a domingo**, con referencia en la fila 43.

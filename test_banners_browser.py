@@ -22,7 +22,7 @@ assert(bannerCampaigns.length===6&&$('selector-campana').options.length===7,'Lis
 assert([...$('selector-campana').options].some(option=>option.value==='11111111-2222-3333-4444-555555555555'&&option.textContent==='Nueva campaña'),'Campaña nueva sin cambios en HTML');
 $('generationMode').value='massive';$('generationMode').dispatchEvent(new Event('change'));
 assert($('selector-campana').disabled&&$('selector-campana').closest('section').hidden,'Campaña solo individual');
-assert($('sheetWeek').options.length===52&&!$('sheetWeek').disabled,'Semanas disponibles antes de cargar');
+assert($('sheetWeek').options.length===53&&$('sheetWeek').options[52].value==='W53'&&!$('sheetWeek').disabled,'Semanas disponibles antes de cargar');
 $('sheetWeek').value='W45';$('loadSheets').click();await wait(()=>$('sheetSummary').children.length===4);
 assert($('sheetSummary').children.length===4,'Resumen');
 assert($('sheetStatus').textContent.includes('4 banners · 4 listos · 0 por revisar'),'Conteo inicial de tarjetas');
