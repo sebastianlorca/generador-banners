@@ -201,11 +201,12 @@ window.fetch=(url,...args)=>fetchImage(url==='/api/drive-image?id=4'?'/api/drive
 assert((await bannerGenerator.run({...config,ids:['3','4']})).ok,'Regenerar después de actualizar Drive');
 assert($('imageRight').value==='-1'&&!$('imageRight').options[0].disabled&&$('removeWhiteRight').disabled,'El PNG nuevo vuelve a activar y seleccionar Drive');
 }finally{window.fetch=fetchImage}
-$('sheetCycle').value='43';$('sheetCycle').dispatchEvent(new Event('change'));assert($('sheetSummary').children.length===2,'Segundo ciclo');
-assert($('sheetStatus').textContent.includes('1 listos · 1 por revisar')&&$('sheetSummary').children[1].querySelector('.batch-card-badge').textContent.includes('Sin campaña'),'Campaña pendiente visible en tarjeta y conteo');
+$('sheetCycle').value='43';$('sheetCycle').dispatchEvent(new Event('change'));assert($('sheetSummary').children.length===3,'Segundo ciclo');
+assert($('sheetStatus').textContent.includes('1 listos · 2 por revisar')&&$('sheetSummary').children[1].querySelector('.batch-card-badge').textContent.includes('Sin campaña'),'Campaña pendiente visible en tarjeta y conteo');
 $('generationMode').value='massive';$('generationMode').dispatchEvent(new Event('change'));
 await bannerBatch.generate();assert(document.querySelectorAll('iframe').length===1,'Generar segundo ciclo');
 assert(document.querySelectorAll('.batch-panel')[1].textContent.includes('no ten\u00eda concepto'),'Omitir concepto vacio');
+assert($('status').textContent.includes('IDs inválidos: P43')&&!$('status').textContent.includes('Sin formatos'),'Omitir solo el grupo con IDs inválidos');
 const batchPrefix='pcf-banners:batch:';
 const cycleKey=batchPrefix+$('sheetSource').value.match(/\/d\/([^/]+)/)[1]+':W45:43';
 const otherCycleKey=cycleKey.replace(/43$/,'9');
@@ -280,7 +281,8 @@ class Handler(SimpleHTTPRequestHandler):
                       {**group(['1', '2']), 'sheetStatus': '  Cambio en Morado  '},
                       {**group(['1', '2', '3']), 'sheetStatus': 'Listo, con OK del PM'}],
                 '43': [{**group(['2']), 'sheetStatus': 'Cambio en Morado', 'statusCell': 'E36'},
-                       {**group(['1']), 'sheetStatus': '', 'campaignConcept': '', 'campaignCell': 'F37'}]}}]}).encode()
+                       {**group(['1']), 'sheetStatus': '', 'campaignConcept': '', 'campaignCell': 'F37'},
+                       {**group(['1']), 'cell': 'P43', 'ids': [], 'value': 'MUNDO-IMPRESION-3D', 'error': 'IDs inválidos', 'sheetStatus': ''}]}}]}).encode()
         elif request.path == '/api/drive-image':
             mime = 'image/png'
             product_id = params.get('id', [''])[0]

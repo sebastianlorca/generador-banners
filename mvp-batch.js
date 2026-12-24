@@ -166,7 +166,7 @@ statusValue.dataset.status=statusKey;
 sheetStatus.append('Estado en planilla: ',statusValue,group.statusCell?' · '+group.statusCell:'');
 row.append(sheetStatus);
 const products=document.createElement('p');products.className='batch-card-products';products.textContent='Productos: '+(group.ids.join(' · ')||'IDs inválidos');row.append(products);
-if(group.error){const error=document.createElement('p');error.className='batch-card-warning';error.textContent=group.error;row.append(error);row.dataset.state=selected?'review':'excluded';badge.textContent=selected?'⚠ Revisar IDs':'Fuera del filtro';continue}
+if(group.error){const error=document.createElement('p');error.className='batch-card-warning';error.textContent=group.error+" Este banner se omitirá.";row.append(error);row.dataset.state=selected?'review':'excluded';badge.textContent=selected?'⚠ Revisar IDs':'Fuera del filtro';continue}
 const controls=document.createElement('div');
 controls.className='batch-group-formats';controls.setAttribute('role','group');controls.setAttribute('aria-labelledby',heading.id);
 let formats=groupFormats.get(group);
@@ -244,10 +244,13 @@ if(running||loading)return;
 const config=window.bannerGenerator.snapshot(),allGroups=groups(),cycleGroups=allGroups.filter(matchesStatus);
 const excluded=allGroups.length-cycleGroups.length;
 if(excluded&&!cycleGroups.length){$('status').textContent='Este ciclo no tiene banners con estado Ingresado o Cambio en Morado.';return}
-if(!cycleGroups.length||cycleGroups.some(group=>group.error)){$('status').textContent='Carga una planilla y selecciona un ciclo con grupos válidos. Corrige los errores antes de generar.';return}
-const rows=cycleGroups.filter(group=>Object.values(groupFormats.get(group)).some(Boolean));
-if(!rows.length){$('status').textContent='Selecciona al menos un formato en algún banner del ciclo.';return}
-const skipped=cycleGroups.length-rows.length;
+if(!cycleGroups.length){$('status').textContent='Carga una planilla y selecciona un ciclo con banners.';return}
+const invalidCells=cycleGroups.filter(group=>group.error).map(group=>group.cell);
+const warning=invalidCells.length?' Omitidos por IDs inválidos: '+invalidCells.join(', ')+'.':'';
+if(invalidCells.length===cycleGroups.length){$('status').textContent='Corrige los IDs antes de generar.'+warning;return}
+const rows=cycleGroups.filter(group=>!group.error&&Object.values(groupFormats.get(group)).some(Boolean));
+if(!rows.length){$('status').textContent='Selecciona al menos un formato en algún banner del ciclo.'+warning;return}
+const skipped=cycleGroups.length-invalidCells.length-rows.length;
 const settingsKey=cycleSettingsKey();
 clearBatch();running=true;lock(true);batch.hidden=false;let failures=0;
 try{
@@ -282,7 +285,7 @@ else checkbox.checked=!checkbox.checked;
 });
 }catch(error){failures++;panel.replaceChildren();tab.dataset.error='true';tab.textContent+=' · Error';const p=document.createElement('p');p.textContent=group.cell+': '+error.message;panel.append(p)}
 }
-activate(0);progress.textContent='Proceso terminado: '+(rows.length-failures)+' grupos generados y '+failures+' con error.'+(skipped?' Sin formatos: '+skipped+' (omitidos).':'')+(excluded?' Fuera del filtro: '+excluded+'.':'');$('status').textContent=progress.textContent;
+activate(0);progress.textContent='Proceso terminado: '+(rows.length-failures)+' grupos generados y '+failures+' con error.'+warning+(skipped?' Sin formatos: '+skipped+' (omitidos).':'')+(excluded?' Fuera del filtro: '+excluded+'.':'');$('status').textContent=progress.textContent;
 }finally{running=false;lock(false)}
 }};
 $('selector-campana').addEventListener('change',()=>{if(!running)clearBatch()});
